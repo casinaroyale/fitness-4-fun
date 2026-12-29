@@ -238,9 +238,13 @@ export function removeParticipant(state, participantId) {
   return true;
 }
 
+export function getActiveExercisesForParticipant(participant) {
+  if (!participant?.targets) return [];
+  return EXERCISES.filter(ex => normalizeTargetValue(participant.targets[ex.key]) !== null);
+}
+
 export function hasParticipantTargets(participant) {
-  if (!participant?.targets) return false;
-  return EXERCISES.every(ex => normalizeTargetValue(participant.targets[ex.key]) !== null);
+  return getActiveExercisesForParticipant(participant).length > 0;
 }
 
 export function hasAnyConfiguredParticipant(state) {
@@ -302,25 +306,30 @@ export function getExerciseProgress(state, day, pid, exercise) {
 
 export function getPartnerDayPct(state, day, pid) {
   const p = state.participants.find(x => x.id === pid);
-  if (!hasParticipantTargets(p)) return 0;
+  const active = getActiveExercisesForParticipant(p);
+  if (active.length === 0) return 0;
   let ratioSum = 0;
-  EXERCISES.forEach(ex => {
+  active.forEach(ex => {
     const prog = getExerciseProgress(state, day, pid, ex.key);
-    ratioSum += Math.min(1, prog.count / prog.target);
+    if (prog.target) {
+      ratioSum += Math.min(1, prog.count / prog.target);
+    }
   });
-  return Math.round((ratioSum / EXERCISES.length) * 100);
+  return Math.round((ratioSum / active.length) * 100);
 }
 
 export function getPartnerDayGoalsHit(state, day, pid) {
   const p = state.participants.find(x => x.id === pid);
-  if (!hasParticipantTargets(p)) return 0;
-  return EXERCISES.filter(ex => getExerciseProgress(state, day, pid, ex.key).completed).length;
+  const active = getActiveExercisesForParticipant(p);
+  if (active.length === 0) return 0;
+  return active.filter(ex => getExerciseProgress(state, day, pid, ex.key).completed).length;
 }
 
 export function isPartnerDayDone(state, day, pid) {
   const p = state.participants.find(x => x.id === pid);
-  if (!hasParticipantTargets(p)) return false;
-  return EXERCISES.every(ex => getExerciseProgress(state, day, pid, ex.key).completed);
+  const active = getActiveExercisesForParticipant(p);
+  if (active.length === 0) return false;
+  return active.every(ex => getExerciseProgress(state, day, pid, ex.key).completed);
 }
 
 export function isTeamSyncDay(state, day) {
@@ -352,6 +361,7 @@ export function computeRecapMetrics(state) {
       name: p.name,
       colorIndex: p.colorIndex,
       configured: hasParticipantTargets(p),
+      activeExerciseCount: getActiveExercisesForParticipant(p).length,
       totals: { pushups: 0, pullups: 0, squats: 0 },
       targets5Day: {
         pushups: (normalizeTargetValue(p.targets.pushups) || 0) * 5,
@@ -432,7 +442,9 @@ export function computeRecapMetrics(state) {
     if (bucket.configured) {
       let bestEx = null;
       EXERCISES.forEach(ex => {
-        const pct = Math.round((bucket.totals[ex.key] / Math.max(1, bucket.targets5Day[ex.key])) * 100);
+        const target5 = bucket.targets5Day[ex.key];
+        if (!target5 || target5 <= 0) return;
+        const pct = Math.round((bucket.totals[ex.key] / target5) * 100);
         if (!bestEx || pct > bestEx.pct) {
           bestEx = { key: ex.key, label: ex.label, pct };
         }

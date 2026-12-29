@@ -1,6 +1,7 @@
 import { APP_CONFIG } from './config.js';
 import {
   EXERCISES,
+  MAX_DAILY_REPS,
   addParticipant,
   createEmptyLogs,
   createFreshDay1SeedState,
@@ -10,8 +11,11 @@ import {
   escapeHtml,
   extractSpreadsheetId,
   formatParticipantNamesList,
+  getChallengeDayInfo,
   getExerciseProgress,
+  getParticipantTotalReps,
   getRepCount,
+  getTotalLoggedReps,
   hasAnyConfiguredParticipant,
   isDay5Complete,
   isPartnerDayDone,
@@ -24,9 +28,11 @@ import {
   setRepCount
 } from './state.js';
 import {
+  clearPendingSyncs,
   createChallengeSpreadsheet,
   emitSyncStatus,
   fetchStateFromSheet,
+  flushPendingLogSaves,
   getSyncLog,
   isMockSheetsMode,
   isSignedIn,
@@ -36,6 +42,8 @@ import {
   runLiveRoundTripTest,
   saveAllToSheet,
   saveConfigToSheet,
+  saveSettingsToSheet,
+  setAuthExpiredListener,
   setAuthListener,
   setSyncLogListener,
   setSyncStatusListener,
@@ -59,7 +67,7 @@ import {
   initConfetti
 } from './confetti.js';
 import { exportRecapPng } from './exportCard.js';
-import { renderTrackerView } from './views/trackerView.js';
+import { patchTrackerView, renderTrackerView } from './views/trackerView.js';
 import { renderRecapView } from './views/recapView.js';
 import { renderSetupView } from './views/setupView.js';
 import { renderAdminModal, updateAdminSyncTable } from './views/adminModal.js';
@@ -68,6 +76,7 @@ const dom = {
   brandHeart: document.getElementById('brand-heart'),
   headerTitle: document.getElementById('header-title'),
   headerSubtitle: document.getElementById('header-subtitle'),
+  headerControls: document.getElementById('header-controls'),
   syncPill: document.getElementById('sync-pill'),
   syncPillLabel: document.getElementById('sync-pill-label'),
   soundToggle: document.getElementById('sound-toggle'),
@@ -75,6 +84,7 @@ const dom = {
   soundLabel: document.getElementById('sound-toggle-label'),
   navButtons: Array.from(document.querySelectorAll('.nav-pill[data-nav]')),
   main: document.getElementById('app-main'),
+  undoBarRoot: document.getElementById('undo-bar-root'),
   confettiCanvas: document.getElementById('confetti-canvas'),
   toastStack: document.getElementById('toast-stack'),
   adminRoot: document.getElementById('admin-modal-root')
@@ -108,20 +118,25 @@ function getActiveSheetId() {
 
 let state = loadEnvState(getActiveSheetId());
 let currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
-let activeDay = 1;
+let activeDay = getChallengeDayInfo(state.startDate).clampedDay;
 let activeMobileParticipantId = state.participants[0]?.id || '';
 let recapFilter = 'all';
 let lastUndo = null;
+let undoTimer = null;
 let celebrationBanner = null;
 let glowKey = '';
 let glowTimer = null;
+let syncSeq = 0;
 
-// Admin console local UI state
+// Admin console & save state
 let adminOpen = false;
+let adminBusy = false;
+let savingSetup = false;
 let provisioning = false;
 let roundTripRunning = false;
 let roundTripResult = null;
 let heartClicks = [];
+let lastFocusedBeforeAdmin = null;
 
 function getLocalIsoDate(offsetDays = 0) {
   const dt = new Date();
@@ -141,7 +156,45 @@ function showToast(message, type = 'info') {
   dom.toastStack.appendChild(el);
   setTimeout(() => {
     el.remove();
-  }, 3000);
+  }, 3200);
+}
+
+function clearUndoState() {
+  if (undoTimer) {
+    clearTimeout(undoTimer);
+    undoTimer = null;
+  }
+  lastUndo = null;
+  renderUndoBar();
+}
+
+function scheduleUndoAutoClear() {
+  if (undoTimer) {
+    clearTimeout(undoTimer);
+  }
+  undoTimer = setTimeout(() => {
+    undoTimer = null;
+    lastUndo = null;
+    renderUndoBar();
+  }, 7000);
+}
+
+function renderUndoBar() {
+  if (!dom.undoBarRoot) return;
+  const visible = Boolean(lastUndo && isSignedIn() && currentTab === 'tracker');
+  document.body.classList.toggle('has-undo-bar', visible);
+  if (!visible) {
+    dom.undoBarRoot.innerHTML = '';
+    return;
+  }
+  const desc = lastUndo.label || 'Last update saved';
+  dom.undoBarRoot.innerHTML = `
+    <div class="undo-bar banner-slide" role="status">
+      <span class="undo-bar-text">${escapeHtml(desc)}</span>
+      <button type="button" id="floating-undo-btn" class="undo-bar-btn tap-spring">Undo</button>
+    </div>
+  `;
+  dom.undoBarRoot.querySelector('#floating-undo-btn')?.addEventListener('click', handleUndo);
 }
 
 function updateSyncPill(status, label) {
@@ -161,6 +214,7 @@ function refreshIdleSyncPill() {
 }
 
 function updateHeader() {
+  const signedIn = isSignedIn();
   const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
   const names = formatParticipantNamesList(state.participants);
   document.title = `${challenge} · Fitness 4 Fun`;
@@ -171,21 +225,23 @@ function updateHeader() {
   if (dom.headerSubtitle) {
     dom.headerSubtitle.textContent = `Fitness 4 Fun · ${names}`;
   }
+  dom.headerControls?.classList.toggle('hidden', !signedIn);
+
   if (dom.soundIcon) {
     dom.soundIcon.textContent = envConfig.soundEnabled ? '🔊' : '🔇';
   }
   if (dom.soundLabel) {
     dom.soundLabel.textContent = envConfig.soundEnabled ? 'Sound' : 'Muted';
   }
-  dom.soundToggle?.setAttribute('aria-pressed', String(!envConfig.soundEnabled));
+  dom.soundToggle?.setAttribute('aria-pressed', String(envConfig.soundEnabled));
 
   dom.navButtons.forEach(btn => {
     const target = btn.getAttribute('data-nav');
-    btn.classList.toggle('active', isSignedIn() && target === currentTab);
-    btn.disabled = !isSignedIn();
+    btn.classList.toggle('active', signedIn && target === currentTab);
+    btn.disabled = !signedIn;
   });
 
-  if (!isSignedIn()) {
+  if (!signedIn) {
     updateSyncPill('demo', 'Sign in required');
   } else if (!isValidSheetId(getActiveSheetId())) {
     updateSyncPill('demo', 'Connect Sheet');
@@ -204,6 +260,23 @@ function setGlow(key) {
   glowTimer = setTimeout(() => {
     glowKey = '';
   }, 950);
+}
+
+function buildTrackerContext() {
+  return {
+    state,
+    activeDay,
+    activeMobileParticipantId,
+    celebrationBanner,
+    glowKey,
+    onSelectDay: handleSelectDay,
+    onSelectMobileParticipant: handleSelectMobileParticipant,
+    onUpdateReps: handleUpdateReps,
+    onDismissBanner: handleDismissBanner,
+    onGoToSetup: () => navigateTo('setup'),
+    onGoToRecap: () => navigateTo('recap'),
+    onToast: showToast
+  };
 }
 
 function renderSignInGate() {
@@ -229,7 +302,7 @@ function renderSignInGate() {
             id="btn-gate-google-signin"
             type="button"
             class="btn btn-teal tap-spring"
-            style="padding:12px 24px;font-size:14px;"
+            style="padding:12px 24px;font-size:14px;min-height:46px;"
             ${provisioning ? 'disabled' : ''}
           >${escapeHtml(btnLabel)}</button>
         </div>
@@ -248,9 +321,11 @@ function renderSignInGate() {
 function renderActiveView() {
   ensureValidMobileParticipant();
   updateHeader();
+  renderUndoBar();
 
   dom.main.onclick = null;
   dom.main.onsubmit = null;
+  dom.main.onkeydown = null;
 
   if (!isSignedIn()) {
     renderSignInGate();
@@ -258,21 +333,7 @@ function renderActiveView() {
   }
 
   if (currentTab === 'tracker') {
-    renderTrackerView(dom.main, {
-      state,
-      activeDay,
-      activeMobileParticipantId,
-      lastUndo,
-      celebrationBanner,
-      glowKey,
-      onSelectDay: handleSelectDay,
-      onSelectMobileParticipant: handleSelectMobileParticipant,
-      onUpdateReps: handleUpdateReps,
-      onUndo: handleUndo,
-      onDismissBanner: handleDismissBanner,
-      onGoToSetup: () => navigateTo('setup'),
-      onGoToRecap: () => navigateTo('recap')
-    });
+    renderTrackerView(dom.main, buildTrackerContext());
   } else if (currentTab === 'recap') {
     renderRecapView(dom.main, {
       state,
@@ -297,10 +358,10 @@ function renderActiveView() {
       state,
       activeSheetId: getActiveSheetId(),
       provisioning,
+      saving: savingSetup,
       onSaveTargets: handleSaveTargets,
       onAddParticipant: handleAddParticipant,
       onRemoveParticipant: handleRemoveParticipant,
-      onStartLogging: () => navigateTo('tracker'),
       onGuidedSignInAndSetup: clientIdOverride =>
         handleSignIn({ autoProvisionIfEmpty: true, autoSyncIfLinked: true, clientIdOverride }),
       onSignInToSync: clientIdOverride =>
@@ -318,6 +379,7 @@ function renderAdmin() {
     envConfig,
     defaultSheetId,
     provisioning,
+    adminBusy,
     roundTripResult,
     roundTripRunning,
     syncLog: getSyncLog(),
@@ -342,6 +404,7 @@ function navigateTo(tab) {
   currentTab = tab;
   if (tab !== 'tracker') {
     celebrationBanner = null;
+    clearUndoState();
   }
   renderActiveView();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -351,8 +414,8 @@ function handleSelectDay(day) {
   const next = Math.max(1, Math.min(5, Number(day) || 1));
   if (next === activeDay) return;
   activeDay = next;
-  lastUndo = null;
   celebrationBanner = null;
+  clearUndoState();
   renderActiveView();
 }
 
@@ -371,8 +434,6 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     showToast('Please sign in with Google first.', 'error');
     return;
   }
-  // Accept object payload from trackerView ({ day, participantId, exercise, delta | exactValue | newValue | value, anchorEl | sourceEl })
-  // as well as positional (day, participantId, exercise, newValue, sourceEl).
   let day;
   let participantId;
   let exercise;
@@ -387,13 +448,13 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     sourceEl = arg1.anchorEl || arg1.sourceEl;
     prevCount = getRepCount(state, day, participantId, exercise);
     if (arg1.exactValue !== undefined) {
-      nextCount = Math.max(0, Math.floor(Number(arg1.exactValue) || 0));
+      nextCount = Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(arg1.exactValue) || 0)));
     } else if (arg1.delta !== undefined) {
-      nextCount = Math.max(0, prevCount + Math.floor(Number(arg1.delta) || 0));
+      nextCount = Math.min(MAX_DAILY_REPS, Math.max(0, prevCount + Math.floor(Number(arg1.delta) || 0)));
     } else if (arg1.newValue !== undefined) {
-      nextCount = Math.max(0, Math.floor(Number(arg1.newValue) || 0));
+      nextCount = Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(arg1.newValue) || 0)));
     } else if (arg1.value !== undefined) {
-      nextCount = Math.max(0, Math.floor(Number(arg1.value) || 0));
+      nextCount = Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(arg1.value) || 0)));
     } else {
       return;
     }
@@ -402,7 +463,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     participantId = arg2;
     exercise = arg3;
     prevCount = getRepCount(state, day, participantId, exercise);
-    nextCount = Math.max(0, Math.floor(Number(arg4) || 0));
+    nextCount = Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(arg4) || 0)));
     sourceEl = arg5;
   }
 
@@ -413,10 +474,12 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
   const pName = participant?.name || 'Member';
   const exLabel = exMeta?.label || exercise;
 
-  const prevExDone = getExerciseProgress(state, day, participantId, exercise).completed;
+  const prevProg = getExerciseProgress(state, day, participantId, exercise);
+  const prevExDone = prevProg.completed;
   const prevPartnerDone = isPartnerDayDone(state, day, participantId);
   const prevTeamSync = isTeamSyncDay(state, day);
   const prevDay5Done = isDay5Complete(state);
+  const prevStartDate = state.startDate || '';
   const diff = nextCount - prevCount;
 
   lastUndo = {
@@ -425,11 +488,13 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     exercise,
     prevCount,
     newCount: nextCount,
+    prevStartDate,
     participantName: pName,
     exerciseLabel: exLabel,
     delta: diff,
     label: `${pName} · ${exLabel}: ${prevCount} → ${nextCount} (${diff > 0 ? `+${diff}` : diff})`
   };
+  scheduleUndoAutoClear();
 
   let autoFilledStartDate = false;
   if (!state.startDate && nextCount > 0) {
@@ -437,11 +502,18 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     autoFilledStartDate = true;
   }
 
+  if (nextCount < prevCount) {
+    celebrationBanner = null;
+  }
+
   const updatedCounts = setRepCount(state, day, participantId, exercise, nextCount);
-  saveEnvState(state, getActiveSheetId());
   const activeSheetId = getActiveSheetId();
+  saveEnvState(state, activeSheetId);
+
   if (autoFilledStartDate && isValidSheetId(activeSheetId) && isSignedIn()) {
-    saveConfigToSheet({ sheetId: activeSheetId, state }).catch(() => {});
+    saveSettingsToSheet({ sheetId: activeSheetId, state }).catch(err => {
+      showToast(`Could not save start date: ${err.message}`, 'error');
+    });
   }
   queueLogSave({
     sheetId: activeSheetId,
@@ -488,17 +560,25 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     setGlow(cardGlowKey);
     burstAtElement(sourceEl, exMeta?.color);
     playTargetHit();
-    celebrationBanner = {
-      tier: 1,
-      title: `${pName} hit ${exLabel}!`,
-      subtitle: `Day ${day} target reached (${nextProg.count} / ${nextProg.target}).`
-    };
+    // Tier 1 stays as floating toast + card glow (zero layout shift!)
+    showToast(`🎉 ${pName} hit ${exLabel}! (${nextProg.count}/${nextProg.target})`, 'success');
   } else if (nextCount > prevCount) {
     const ratio = nextProg.target ? nextProg.count / nextProg.target : 0.5;
     playRepPop(ratio);
   }
 
-  renderActiveView();
+  const patched = currentTab === 'tracker' && patchTrackerView(dom.main, buildTrackerContext(), {
+    participantId,
+    exercise,
+    prevCompleted: prevExDone,
+    prevBonus: prevProg.bonus,
+    autoFilledStartDate
+  });
+  if (!patched) {
+    renderActiveView();
+  } else {
+    renderUndoBar();
+  }
 }
 
 function handleUndo() {
@@ -507,20 +587,52 @@ function handleUndo() {
     return;
   }
   if (!lastUndo) return;
-  const { day, participantId, exercise, prevCount, participantName, exerciseLabel } = lastUndo;
+  const {
+    day,
+    participantId,
+    exercise,
+    prevCount,
+    prevStartDate,
+    participantName,
+    exerciseLabel
+  } = lastUndo;
+  const prevProg = getExerciseProgress(state, day, participantId, exercise);
   const restoredCounts = setRepCount(state, day, participantId, exercise, prevCount);
-  saveEnvState(state, getActiveSheetId());
+  const activeSheetId = getActiveSheetId();
+
+  let revertedStartDate = false;
+  if (prevStartDate === '' && getTotalLoggedReps(state) === 0 && state.startDate !== '') {
+    state.startDate = '';
+    revertedStartDate = true;
+    if (isValidSheetId(activeSheetId)) {
+      saveSettingsToSheet({ sheetId: activeSheetId, state }).catch(err => {
+        showToast(`Could not reset start date: ${err.message}`, 'error');
+      });
+    }
+  }
+
+  saveEnvState(state, activeSheetId);
   queueLogSave({
-    sheetId: getActiveSheetId(),
+    sheetId: activeSheetId,
     day,
     participantId,
     counts: restoredCounts
   });
   playUndo();
-  lastUndo = null;
   celebrationBanner = null;
+  clearUndoState();
   showToast(`Undid ${participantName}'s ${exerciseLabel} change`);
-  renderActiveView();
+
+  const patched = currentTab === 'tracker' && patchTrackerView(dom.main, buildTrackerContext(), {
+    participantId,
+    exercise,
+    prevCompleted: prevProg.completed,
+    prevBonus: prevProg.bonus,
+    autoFilledStartDate: revertedStartDate
+  });
+  if (!patched) {
+    renderActiveView();
+  }
 }
 
 function applyDraftToState(draft) {
@@ -541,6 +653,13 @@ async function handleSaveTargets({ challengeTitle, startDate, participants }) {
     showToast('Please sign in with Google first.', 'error');
     return;
   }
+  const sheetId = getActiveSheetId();
+  if (!isValidSheetId(sheetId)) {
+    showToast('Connect a Google Sheet to save targets.', 'error');
+    return;
+  }
+  if (savingSetup) return;
+  savingSetup = true;
   state.challengeTitle = challengeTitle;
   state.startDate = startDate;
   state.participants = participants.map(p => ({
@@ -549,23 +668,29 @@ async function handleSaveTargets({ challengeTitle, startDate, participants }) {
     colorIndex: p.colorIndex,
     targets: { ...p.targets }
   }));
-  saveEnvState(state, getActiveSheetId());
+  saveEnvState(state, sheetId);
+  clearUndoState();
   renderActiveView();
 
-  const sheetId = getActiveSheetId();
-  if (isValidSheetId(sheetId)) {
-    try {
-      await saveConfigToSheet({ sheetId, state });
-      showToast('Targets saved & synced to Sheet!', 'success');
-    } catch (err) {
-      showToast(`Sheet sync failed: ${err.message}`, 'error');
+  try {
+    await saveConfigToSheet({ sheetId, state });
+    showToast('Targets saved & synced!', 'success');
+    if (hasAnyConfiguredParticipant(state)) {
+      savingSetup = false;
+      navigateTo('tracker');
+      return;
     }
-  } else {
-    showToast('Targets updated. Connect a Google Sheet to save.', 'error');
+  } catch (err) {
+    showToast(`Sheet sync failed: ${err.message}`, 'error');
+  } finally {
+    savingSetup = false;
+    if (currentTab === 'setup') {
+      renderActiveView();
+    }
   }
 }
 
-function handleAddParticipant(name, draft) {
+async function handleAddParticipant(name, draft) {
   if (!isSignedIn()) {
     showToast('Please sign in with Google first.', 'error');
     return;
@@ -573,27 +698,63 @@ function handleAddParticipant(name, draft) {
   applyDraftToState(draft);
   const added = addParticipant(state, name);
   if (!added) return;
-  saveEnvState(state, getActiveSheetId());
+  const sheetId = getActiveSheetId();
+  saveEnvState(state, sheetId);
+  clearUndoState();
   showToast(`Added ${added.name} with blank targets.`);
   renderActiveView();
+
+  if (isValidSheetId(sheetId)) {
+    try {
+      await saveConfigToSheet({ sheetId, state });
+    } catch (err) {
+      showToast(`Could not sync new participant: ${err.message}`, 'error');
+    }
+  }
 }
 
-function handleRemoveParticipant(participantId, draft) {
+async function handleRemoveParticipant(participantId, draft) {
   if (!isSignedIn()) {
     showToast('Please sign in with Google first.', 'error');
     return;
   }
-  applyDraftToState(draft);
   const target = state.participants.find(p => p.id === participantId);
-  const removed = removeParticipant(state, participantId);
-  if (!removed) {
+  if (!target) return;
+  if (state.participants.length <= 1) {
     showToast('At least one participant is required.', 'error');
     return;
   }
-  saveEnvState(state, getActiveSheetId());
+
+  const loggedReps = getParticipantTotalReps(state, participantId);
+  const msg = loggedReps > 0
+    ? `Remove ${target.name}? This will also delete their ${loggedReps.toLocaleString()} logged reps from the shared Google Sheet.`
+    : `Remove ${target.name} from this challenge?`;
+  if (!window.confirm(msg)) return;
+
+  applyDraftToState(draft);
+  const sheetId = getActiveSheetId();
+  clearPendingSyncs(sheetId, { participantId });
+
+  const removed = removeParticipant(state, participantId);
+  if (!removed) return;
+
+  saveEnvState(state, sheetId);
+  clearUndoState();
   ensureValidMobileParticipant();
-  showToast(`Removed ${target?.name || 'participant'}.`);
+  showToast(`Removed ${target.name}.`);
   renderActiveView();
+
+  if (isValidSheetId(sheetId)) {
+    try {
+      if (loggedReps > 0) {
+        await saveAllToSheet({ sheetId, state });
+      } else {
+        await saveConfigToSheet({ sheetId, state });
+      }
+    } catch (err) {
+      showToast(`Could not sync removal: ${err.message}`, 'error');
+    }
+  }
 }
 
 // Google OAuth & Sheet Sync handlers
@@ -614,23 +775,12 @@ async function handleSignIn({
   autoSyncIfLinked = true,
   clientIdOverride = ''
 } = {}) {
+  if (provisioning) return false;
+
   const trimmedOverride = String(clientIdOverride || '').trim();
   if (trimmedOverride) {
     envConfig.googleClientId = trimmedOverride;
     saveEnvConfig(envConfig);
-  }
-
-  if (!isSignedIn()) {
-    if (!envConfig.googleClientId && !isMockSheetsMode()) {
-      showToast('Enter a Google OAuth Client ID first.', 'error');
-      return false;
-    }
-    try {
-      await signInWithGoogle(envConfig.googleClientId);
-    } catch (err) {
-      showToast(`Google Sign-In failed: ${err.message}`, 'error');
-      return false;
-    }
   }
 
   provisioning = true;
@@ -638,6 +788,19 @@ async function handleSignIn({
   if (adminOpen) renderAdmin();
 
   try {
+    if (!isSignedIn()) {
+      if (!envConfig.googleClientId && !isMockSheetsMode()) {
+        showToast('Enter a Google OAuth Client ID first.', 'error');
+        return false;
+      }
+      try {
+        await signInWithGoogle(envConfig.googleClientId);
+      } catch (err) {
+        showToast(`Google Sign-In failed: ${err.message}`, 'error');
+        return false;
+      }
+    }
+
     if (autoProvisionIfEmpty && !isValidSheetId(envConfig.sheetId)) {
       const sheetTitle = `${state.challengeTitle || 'Welcome 2027 Fitness Challenge'} — ${formatParticipantNamesList(state.participants)}`;
       const res = await createChallengeSpreadsheet({
@@ -651,7 +814,9 @@ async function handleSignIn({
       emitSyncStatus('synced', 'Synced ✓');
       showToast('Signed in & created your Google Sheet!', 'success');
     } else if (autoSyncIfLinked && isValidSheetId(getActiveSheetId())) {
-      await syncActiveSheet({ silent: false, autoSwitchTab: true });
+      // Flush any reps queued during a 401 token expiry BEFORE pulling remote state
+      await flushPendingLogSaves(getActiveSheetId());
+      await syncActiveSheet({ silent: false, autoSwitchTab: true, autoSelectToday: true });
     } else {
       refreshIdleSyncPill();
       showToast('Signed in with Google!', 'success');
@@ -668,6 +833,9 @@ async function handleSignIn({
 }
 
 function handleSignOut() {
+  syncSeq += 1;
+  clearPendingSyncs();
+  clearUndoState();
   signOutGoogle();
   refreshIdleSyncPill();
   showToast('Signed out of Google.');
@@ -682,26 +850,32 @@ async function handleSyncNow(rawInput) {
     return;
   }
   if (!isSignedIn()) {
-    const ok = await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: false });
-    if (!ok) return;
+    await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: true });
+    return;
   }
-  await syncActiveSheet({ silent: false, autoSwitchTab: false });
+  await syncActiveSheet({ silent: false, autoSwitchTab: false, autoSelectToday: false });
 }
 
-async function syncActiveSheet({ silent = false, autoSwitchTab = false } = {}) {
+async function syncActiveSheet({ silent = false, autoSwitchTab = false, autoSelectToday = false } = {}) {
   const expectedSheetId = getActiveSheetId();
   if (!isSignedIn() || !isValidSheetId(expectedSheetId)) {
     refreshIdleSyncPill();
     return false;
   }
+  const reqSeq = ++syncSeq;
   try {
+    await flushPendingLogSaves(expectedSheetId);
     const { state: remoteState } = await fetchStateFromSheet(expectedSheetId);
-    if (getActiveSheetId() !== expectedSheetId) {
+    if (reqSeq !== syncSeq || getActiveSheetId() !== expectedSheetId) {
       return false;
     }
     state = remoteState;
     saveEnvState(state, expectedSheetId);
+    clearUndoState();
     ensureValidMobileParticipant();
+    if (autoSelectToday) {
+      activeDay = getChallengeDayInfo(state.startDate).clampedDay;
+    }
     if (autoSwitchTab) {
       currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
     } else if (!hasAnyConfiguredParticipant(state)) {
@@ -714,7 +888,7 @@ async function syncActiveSheet({ silent = false, autoSwitchTab = false } = {}) {
     if (adminOpen) renderAdmin();
     return true;
   } catch (err) {
-    if (getActiveSheetId() === expectedSheetId) {
+    if (reqSeq === syncSeq && getActiveSheetId() === expectedSheetId) {
       showToast(`Could not load Google Sheet: ${err.message}`, 'error');
     }
     return false;
@@ -722,13 +896,25 @@ async function syncActiveSheet({ silent = false, autoSwitchTab = false } = {}) {
 }
 
 function openAdmin() {
+  if (!adminOpen) {
+    lastFocusedBeforeAdmin = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  }
   adminOpen = true;
+  document.body.style.overflow = 'hidden';
   renderAdmin();
+  dom.adminRoot?.querySelector('#admin-close-btn')?.focus();
 }
 
 function closeAdmin() {
   adminOpen = false;
+  document.body.style.overflow = '';
   renderAdmin();
+  if (lastFocusedBeforeAdmin && typeof lastFocusedBeforeAdmin.focus === 'function') {
+    lastFocusedBeforeAdmin.focus();
+  }
+  lastFocusedBeforeAdmin = null;
 }
 
 async function handleCreateSheet() {
@@ -736,8 +922,10 @@ async function handleCreateSheet() {
     showToast('Sign in with Google first.', 'error');
     return;
   }
-  if (provisioning) return;
+  if (provisioning || adminBusy) return;
   provisioning = true;
+  syncSeq += 1;
+  clearPendingSyncs();
   renderAdmin();
   try {
     const initial = createInitialState();
@@ -754,7 +942,7 @@ async function handleCreateSheet() {
     currentTab = 'setup';
     activeDay = 1;
     recapFilter = 'all';
-    lastUndo = null;
+    clearUndoState();
     celebrationBanner = null;
     roundTripResult = null;
     ensureValidMobileParticipant();
@@ -775,13 +963,15 @@ function handleUseSheetId(rawInput) {
     showToast('Paste a valid Google Sheet URL or ID first.', 'error');
     return;
   }
+  syncSeq += 1;
+  clearPendingSyncs();
   envConfig.sheetId = extracted;
   envConfig.sheetOverride = extracted !== defaultSheetId;
   saveEnvConfig(envConfig);
   state = loadEnvState(extracted);
-  activeDay = 1;
+  activeDay = getChallengeDayInfo(state.startDate).clampedDay;
   recapFilter = 'all';
-  lastUndo = null;
+  clearUndoState();
   celebrationBanner = null;
   roundTripResult = null;
   currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
@@ -792,18 +982,20 @@ function handleUseSheetId(rawInput) {
   renderActiveView();
   renderAdmin();
   if (isSignedIn()) {
-    syncActiveSheet({ silent: false, autoSwitchTab: true });
+    syncActiveSheet({ silent: false, autoSwitchTab: true, autoSelectToday: true });
   }
 }
 
 function handleResetDefaultSheet() {
+  syncSeq += 1;
+  clearPendingSyncs();
   envConfig.sheetId = defaultSheetId;
   envConfig.sheetOverride = false;
   saveEnvConfig(envConfig);
   state = loadEnvState(defaultSheetId);
-  activeDay = 1;
+  activeDay = getChallengeDayInfo(state.startDate).clampedDay;
   recapFilter = 'all';
-  lastUndo = null;
+  clearUndoState();
   celebrationBanner = null;
   roundTripResult = null;
   currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
@@ -814,69 +1006,98 @@ function handleResetDefaultSheet() {
   renderActiveView();
   renderAdmin();
   if (isSignedIn() && isValidSheetId(defaultSheetId)) {
-    syncActiveSheet({ silent: false, autoSwitchTab: true });
+    syncActiveSheet({ silent: false, autoSwitchTab: true, autoSelectToday: true });
   }
 }
 
 async function handleRunRoundTrip() {
+  if (roundTripRunning || adminBusy) return;
   roundTripRunning = true;
   roundTripResult = null;
   renderAdmin();
 
-  const res = await runLiveRoundTripTest(envConfig.sheetId, state);
-  roundTripRunning = false;
-  roundTripResult = res;
-  renderAdmin();
-
-  if (res.ok) {
-    showToast('Live round-trip test passed!', 'success');
-  } else {
-    showToast('Round-trip test failed.', 'error');
+  const sheetId = envConfig.sheetId;
+  try {
+    await flushPendingLogSaves(sheetId);
+    const res = await runLiveRoundTripTest(sheetId, state);
+    roundTripResult = res;
+    if (res.ok) {
+      showToast('Live round-trip test passed!', 'success');
+    } else {
+      showToast('Round-trip test failed.', 'error');
+    }
+  } finally {
+    roundTripRunning = false;
+    renderAdmin();
   }
 }
 
 async function applySeededState(nextState, targetTab, targetDay, label) {
-  state = nextState;
-  saveEnvState(state, envConfig.sheetId);
-  lastUndo = null;
-  celebrationBanner = null;
-  ensureValidMobileParticipant();
-  if (targetDay) activeDay = targetDay;
-  if (targetTab) currentTab = targetTab;
-
+  if (adminBusy) return;
   const sheetId = envConfig.sheetId;
-  if (isValidSheetId(sheetId) && isSignedIn()) {
-    try {
-      await saveAllToSheet({ sheetId, state });
-      showToast(`${label} & pushed to Google Sheet.`, 'success');
-    } catch (err) {
-      showToast(`Sheet push failed: ${err.message}`, 'error');
-    }
-  } else {
-    showToast(`${label}. Sign in to sync with Google Sheet.`, 'info');
+  if (!isSignedIn() || !isValidSheetId(sheetId)) {
+    showToast('Sign in with Google on an active Sheet first.', 'error');
+    return;
   }
 
-  adminOpen = false;
+  adminBusy = true;
+  syncSeq += 1;
+  clearPendingSyncs(sheetId);
   renderAdmin();
-  renderActiveView();
+
+  try {
+    // Only mutate local state AFTER Google Sheet write succeeds
+    await saveAllToSheet({ sheetId, state: nextState });
+    state = nextState;
+    saveEnvState(state, sheetId);
+    clearUndoState();
+    celebrationBanner = null;
+    ensureValidMobileParticipant();
+    if (targetDay) activeDay = targetDay;
+    if (targetTab) currentTab = targetTab;
+    showToast(`${label} & pushed to Google Sheet.`, 'success');
+    adminBusy = false;
+    closeAdmin();
+    renderActiveView();
+  } catch (err) {
+    adminBusy = false;
+    showToast(`Sheet update failed (nothing changed): ${err.message}`, 'error');
+    renderAdmin();
+  }
 }
 
-function handleSeedFreshDay1() {
+function handleSeedFreshDay1(sheetLabel) {
+  const ok = window.confirm(
+    `Overwrite ${sheetLabel} with Fresh Day 1 (0 reps) and sample targets?\nThis affects everyone sharing this Sheet.`
+  );
+  if (!ok) return;
   const next = createFreshDay1SeedState(state.participants);
   applySeededState(next, 'tracker', 1, 'Seeded Fresh Day 1');
 }
 
-function handleSeedNearGoalDay3() {
+function handleSeedNearGoalDay3(sheetLabel) {
+  const ok = window.confirm(
+    `Overwrite ${sheetLabel} with Near-Goal Day 3 sample data?\nThis affects everyone sharing this Sheet.`
+  );
+  if (!ok) return;
   const next = createNearGoalDay3SeedState(state.participants);
   applySeededState(next, 'tracker', 3, 'Seeded Near-Goal Day 3');
 }
 
-function handleSeedFull5Day() {
+function handleSeedFull5Day(sheetLabel) {
+  const ok = window.confirm(
+    `Overwrite ${sheetLabel} with Full 5-Day Completion sample data?\nThis affects everyone sharing this Sheet.`
+  );
+  if (!ok) return;
   const next = createFull5DaySeedState(state.participants);
   applySeededState(next, 'recap', 5, 'Seeded Full 5-Day Completion');
 }
 
-function handleClearLogs() {
+function handleClearLogs(sheetLabel) {
+  const ok = window.confirm(
+    `Clear ALL Days 1–5 logs and reset start date on ${sheetLabel}?\nThis cannot be undone and affects everyone sharing this Sheet.`
+  );
+  if (!ok) return;
   const cleared = {
     challengeTitle: state.challengeTitle || 'Welcome 2027 Fitness Challenge',
     startDate: '',
@@ -893,11 +1114,7 @@ function handlePreviewTier(tier) {
   if (tier === 1) {
     burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#EF6348');
     playTargetHit();
-    celebrationBanner = {
-      tier: 1,
-      title: 'Preview · Tier 1 Target Hit!',
-      subtitle: 'Local burst confetti + ascending major triad chime.'
-    };
+    showToast('Preview · Tier 1 Target Hit!', 'success');
   } else if (tier === 2) {
     celebrateSweep();
     playDailySweep();
@@ -906,6 +1123,7 @@ function handlePreviewTier(tier) {
       title: 'Preview · Tier 2 Daily Sweep!',
       subtitle: 'Warm falling confetti + arpeggio flourish for hitting all daily moves.'
     };
+    showToast('Previewing Tier 2 celebration!', 'success');
   } else if (tier === 3) {
     celebrateTeamSync();
     playTeamSync();
@@ -914,6 +1132,7 @@ function handlePreviewTier(tier) {
       title: 'Preview · Tier 3 Team Sync Day! ★',
       subtitle: 'Side heart/star cannons + rich harmonic duo chord.'
     };
+    showToast('Previewing Tier 3 celebration!', 'success');
   } else if (tier === 4) {
     celebrateFinale();
     playFinale();
@@ -923,9 +1142,9 @@ function handlePreviewTier(tier) {
       subtitle: 'Grand celebration sweep + side cannons + finale fanfare!',
       ctaLabel: 'View 5-Day Recap'
     };
+    showToast('Previewing Tier 4 celebration!', 'success');
   }
-  showToast(`Previewing Tier ${tier} celebration!`, 'success');
-  if (currentTab === 'tracker') {
+  if (currentTab === 'tracker' && tier !== 1) {
     renderActiveView();
   }
 }
@@ -941,6 +1160,9 @@ setAuthListener(() => {
   refreshIdleSyncPill();
   renderActiveView();
   if (adminOpen) renderAdmin();
+});
+setAuthExpiredListener(() => {
+  showToast('Google sign-in expired — sign in again to sync your latest reps.', 'error');
 });
 
 initConfetti(dom.confettiCanvas);
@@ -995,5 +1217,5 @@ renderActiveView();
 
 // Auto-sync from active Sheet when already signed in on load
 if (isValidSheetId(getActiveSheetId()) && isSignedIn()) {
-  syncActiveSheet({ silent: false, autoSwitchTab: true });
+  syncActiveSheet({ silent: false, autoSwitchTab: true, autoSelectToday: true });
 }

@@ -4,8 +4,10 @@ import {
   escapeHtml,
   formatDayDate,
   formatParticipantNamesList,
+  getChallengeDayInfo,
   getExerciseProgress,
   getParticipantPalette,
+  isDay5Complete,
   isTeamSyncDay
 } from '../state.js';
 
@@ -21,8 +23,7 @@ const FILTER_OPTIONS = [
 
 function computeNiceMax(rawMax, isPercent) {
   if (isPercent) {
-    const base = Math.max(120, Math.ceil(rawMax / 20) * 20);
-    return base;
+    return Math.max(120, Math.ceil(rawMax / 20) * 20);
   }
   if (rawMax <= 0) return 10;
   const rough = rawMax * 1.15;
@@ -37,6 +38,23 @@ function computeNiceMax(rawMax, isPercent) {
   else if (scaled <= 5) niceScaled = 5;
   else if (scaled <= 8) niceScaled = 8;
   return Math.ceil(niceScaled * magnitude);
+}
+
+function getParticipantShortPrefixMap(participants) {
+  const counts = {};
+  participants.forEach(p => {
+    const ch = (p.name || '?').trim().charAt(0).toUpperCase() || '?';
+    counts[ch] = (counts[ch] || 0) + 1;
+  });
+  const map = {};
+  participants.forEach(p => {
+    const trimmed = (p.name || '?').trim();
+    const ch = trimmed.charAt(0).toUpperCase() || '?';
+    map[p.id] = counts[ch] > 1 && trimmed.length >= 2
+      ? trimmed.slice(0, 2)
+      : ch;
+  });
+  return map;
 }
 
 function buildHeroRingSvg(pct) {
@@ -65,7 +83,13 @@ function buildHeroRingSvg(pct) {
   `;
 }
 
-function renderImpactCards(recap) {
+function renderImpactCards(state, recap) {
+  let shownExercises = EXERCISES.filter(ex => {
+    const hasTarget = state.participants.some(p => Number(p.targets?.[ex.key]) > 0);
+    return hasTarget || recap.exerciseTotals[ex.key] > 0;
+  });
+  if (shownExercises.length === 0) shownExercises = EXERCISES;
+
   return `
     <section class="stack-sm" aria-labelledby="impact-heading">
       <div>
@@ -73,7 +97,7 @@ function renderImpactCards(recap) {
         <p class="section-sub">Every rep adds to your shared total, alongside each person&rsquo;s own 5-day goal progress.</p>
       </div>
       <div class="exercise-impact-grid">
-        ${EXERCISES.map(ex => {
+        ${shownExercises.map(ex => {
           const exTotal = recap.exerciseTotals[ex.key];
           const exTarget = recap.participants.reduce(
             (sum, p) => sum + (recap.perParticipant[p.id].targets5Day[ex.key] || 0),
@@ -134,12 +158,14 @@ function renderImpactCards(recap) {
 function buildDailyChartSvg(state, recap, filter) {
   const isAll = filter === 'all';
   const participants = state.participants;
-  const W = 740;
-  const H = 300;
-  const padLeft = 56;
-  const padRight = 92;
-  const padTop = 26;
-  const padBottom = 50;
+  const prefixMap = getParticipantShortPrefixMap(participants);
+
+  const W = 480;
+  const H = 250;
+  const padLeft = 40;
+  const padRight = 68;
+  const padTop = 22;
+  const padBottom = 46;
   const plotW = W - padLeft - padRight;
   const plotH = H - padTop - padBottom;
 
@@ -153,52 +179,66 @@ function buildDailyChartSvg(state, recap, filter) {
     });
   });
 
-  // Goal reference lines
+  // Goal reference lines with disambiguated initials when targets differ
   const goalLines = [];
   if (isAll) {
     maxVal = Math.max(maxVal, 100);
-    goalLines.push({ value: 100, label: '100% goal', color: '#3DA35D' });
+    goalLines.push({ value: 100, label: '100%', color: '#287542' });
   } else {
-    const seenTargets = new Set();
+    const byTarget = new Map();
     participants.forEach(p => {
       const tgt = Number(p.targets?.[filter]);
       if (tgt > 0) {
         maxVal = Math.max(maxVal, tgt);
-        if (!seenTargets.has(tgt)) {
-          seenTargets.add(tgt);
-          goalLines.push({
-            value: tgt,
-            label: `${tgt} goal`,
-            color: getParticipantPalette(p).color
-          });
-        }
+        if (!byTarget.has(tgt)) byTarget.set(tgt, []);
+        byTarget.get(tgt).push(p);
       }
+    });
+    byTarget.forEach((group, tgt) => {
+      const label = group.length === 1
+        ? `${prefixMap[group[0].id]}: ${tgt}`
+        : `${tgt} goal`;
+      const color = group.length === 1
+        ? getParticipantPalette(group[0]).dark
+        : '#287542';
+      goalLines.push({ value: tgt, label, color });
     });
   }
 
   const yMax = computeNiceMax(maxVal, isAll);
   const yToPx = (val) => padTop + plotH - (Math.max(0, Math.min(yMax, val)) / yMax) * plotH;
 
-  // Horizontal grid lines (4 ticks)
+  // Horizontal grid lines
   const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => Math.round(yMax * f));
   const gridHtml = ticks.map(t => {
     const y = yToPx(t);
     const label = isAll ? `${t}%` : `${t}`;
     return `
       <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${W - padRight}" y2="${y.toFixed(1)}" stroke="#EFE6DC" stroke-width="1"></line>
-      <text x="${padLeft - 10}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="600" fill="#6E6259">${label}</text>
+      <text x="${padLeft - 6}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="11" font-weight="600" fill="#6E6259">${label}</text>
     `;
   }).join('');
 
-  // Goal dashed reference lines (nudge right-margin labels to avoid vertical overlap)
+  // Goal dashed lines: forward + backward nudge passes so bottom-clamped labels never overlap
+  const minGap = 13;
   const positionedGoals = goalLines
     .map(gl => ({ ...gl, y: yToPx(gl.value), labelY: yToPx(gl.value) }))
     .sort((a, b) => a.labelY - b.labelY);
   for (let i = 1; i < positionedGoals.length; i += 1) {
-    if (positionedGoals[i].labelY - positionedGoals[i - 1].labelY < 14) {
-      positionedGoals[i].labelY = positionedGoals[i - 1].labelY + 14;
+    if (positionedGoals[i].labelY - positionedGoals[i - 1].labelY < minGap) {
+      positionedGoals[i].labelY = positionedGoals[i - 1].labelY + minGap;
     }
   }
+  const maxLabelY = padTop + plotH - 4;
+  if (positionedGoals.length > 0 && positionedGoals[positionedGoals.length - 1].labelY > maxLabelY) {
+    positionedGoals[positionedGoals.length - 1].labelY = maxLabelY;
+    for (let i = positionedGoals.length - 2; i >= 0; i -= 1) {
+      if (positionedGoals[i + 1].labelY - positionedGoals[i].labelY < minGap) {
+        positionedGoals[i].labelY = Math.max(padTop + 6, positionedGoals[i + 1].labelY - minGap);
+      }
+    }
+  }
+
   const goalLinesHtml = positionedGoals.map(gl => `
       <line
         x1="${padLeft}"
@@ -206,16 +246,16 @@ function buildDailyChartSvg(state, recap, filter) {
         x2="${W - padRight}"
         y2="${gl.y.toFixed(1)}"
         stroke="${gl.color}"
-        stroke-width="1.8"
-        stroke-dasharray="6 5"
-        opacity="0.85"
+        stroke-width="1.6"
+        stroke-dasharray="5 4"
+        opacity="0.88"
       ></line>
       <text
-        x="${W - padRight + 8}"
-        y="${Math.min(padTop + plotH, gl.labelY).toFixed(1)}"
+        x="${W - padRight + 6}"
+        y="${gl.labelY.toFixed(1)}"
         text-anchor="start"
         dominant-baseline="central"
-        font-size="12"
+        font-size="11"
         font-weight="700"
         fill="${gl.color}"
       >${escapeHtml(gl.label)}</text>
@@ -223,10 +263,10 @@ function buildDailyChartSvg(state, recap, filter) {
 
   // Grouped bars for Days 1..5
   const groupSlotW = plotW / 5;
-  const groupInnerW = Math.min(groupSlotW * 0.74, 88);
+  const groupInnerW = Math.min(groupSlotW * 0.76, 56);
   const pCount = Math.max(1, participants.length);
-  const barGap = pCount > 3 ? 3 : 6;
-  const barW = Math.max(8, (groupInnerW - barGap * (pCount - 1)) / pCount);
+  const barGap = pCount > 3 ? 2 : 4;
+  const barW = Math.max(6, (groupInnerW - barGap * (pCount - 1)) / pCount);
 
   const barsHtml = recap.daily.map((dEntry, dIdx) => {
     const groupCenterX = padLeft + groupSlotW * dIdx + groupSlotW / 2;
@@ -252,7 +292,7 @@ function buildDailyChartSvg(state, recap, filter) {
           y="${shownY.toFixed(1)}"
           width="${barW.toFixed(1)}"
           height="${shownH.toFixed(1)}"
-          rx="${Math.min(6, barW / 2).toFixed(1)}"
+          rx="${Math.min(5, barW / 2).toFixed(1)}"
           fill="${pal.color}"
           class="bar-transition"
         ></rect>
@@ -264,34 +304,34 @@ function buildDailyChartSvg(state, recap, filter) {
         class="chart-day-group"
         data-day="${dEntry.day}"
         tabindex="0"
-        role="group"
-        aria-label="Day ${dEntry.day} details"
-        style="cursor:pointer;outline:none;"
+        role="button"
+        aria-label="Inspect Day ${dEntry.day} details"
+        style="cursor:pointer;"
       >
         <rect
-          x="${(padLeft + groupSlotW * dIdx + 4).toFixed(1)}"
+          x="${(padLeft + groupSlotW * dIdx + 2).toFixed(1)}"
           y="${padTop}"
-          width="${(groupSlotW - 8).toFixed(1)}"
+          width="${(groupSlotW - 4).toFixed(1)}"
           height="${plotH}"
-          rx="10"
+          rx="8"
           fill="transparent"
           class="chart-hit-zone"
         ></rect>
         ${rectsHtml}
         <text
           x="${groupCenterX.toFixed(1)}"
-          y="${(padTop + plotH + 20).toFixed(1)}"
+          y="${(padTop + plotH + 18).toFixed(1)}"
           text-anchor="middle"
-          font-size="13"
+          font-size="11.5"
           font-weight="800"
           fill="#2C2520"
-        >Day ${dEntry.day}${syncDay ? ' ★' : ''}</text>
+        >D${dEntry.day}${syncDay ? ' ★' : ''}</text>
         ${dateStr ? `
           <text
             x="${groupCenterX.toFixed(1)}"
-            y="${(padTop + plotH + 37).toFixed(1)}"
+            y="${(padTop + plotH + 33).toFixed(1)}"
             text-anchor="middle"
-            font-size="12"
+            font-size="10.5"
             font-weight="500"
             fill="#6E6259"
           >${escapeHtml(dateStr)}</text>
@@ -301,7 +341,7 @@ function buildDailyChartSvg(state, recap, filter) {
   }).join('');
 
   return `
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;min-width:520px;display:block;" role="img" aria-label="Daily journey grouped bar chart for Days 1 to 5">
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Daily journey grouped bar chart for Days 1 to 5">
       ${gridHtml}
       <line x1="${padLeft}" y1="${padTop + plotH}" x2="${W - padRight}" y2="${padTop + plotH}" stroke="#D9C8B8" stroke-width="1.5"></line>
       ${goalLinesHtml}
@@ -416,9 +456,14 @@ function renderStampGrids(state, recap) {
 }
 
 function renderBadges(state, recap) {
+  const isSolo = recap.configuredCount === 1;
+  const soloDays = isSolo
+    ? (state.participants.map(p => recap.perParticipant[p.id]).find(b => b.configured)?.daysCompleted || 0)
+    : 0;
+
   const peakText = recap.peakDay.total > 0 ? `Day ${recap.peakDay.day}` : '—';
   const peakDesc = recap.peakDay.total > 0
-    ? `${recap.peakDay.total.toLocaleString()} combined reps logged together`
+    ? `${recap.peakDay.total.toLocaleString()} ${isSolo ? 'reps logged' : 'combined reps logged together'}`
     : 'Your highest-energy day will shine here';
 
   const standoutCards = state.participants
@@ -440,15 +485,15 @@ function renderBadges(state, recap) {
       </div>
       <div class="badges-grid">
         <article class="card" style="background:var(--gold-soft);border-color:var(--gold);">
-          <div class="badge-eyebrow" style="color:var(--gold-dark);">★ Team Sync</div>
-          <div class="badge-value tabular">${recap.teamSyncDays} / 5 Days</div>
-          <div class="badge-desc" style="color:#6E5314;">Days everyone completed all their daily goals together</div>
+          <div class="badge-eyebrow" style="color:var(--gold-dark);">★ ${isSolo ? 'Full Days' : 'Team Sync'}</div>
+          <div class="badge-value tabular">${isSolo ? `${soloDays} / 5 Days` : `${recap.teamSyncDays} / 5 Days`}</div>
+          <div class="badge-desc" style="color:#6E5314;">${isSolo ? 'Days you completed all your daily goals' : 'Days everyone completed all their daily goals together'}</div>
         </article>
 
         <article class="card" style="background:var(--complete-soft);border-color:#B7DEC2;">
           <div class="badge-eyebrow" style="color:var(--complete-dark);">Above &amp; Beyond</div>
           <div class="badge-value tabular">+${recap.totalBonusReps.toLocaleString()} Reps</div>
-          <div class="badge-desc" style="color:#2C663F;">Extra reps shared beyond daily targets</div>
+          <div class="badge-desc" style="color:#2C663F;">Extra reps beyond daily targets</div>
         </article>
 
         <article class="card" style="background:var(--surface-tint);border-color:var(--border-strong);">
@@ -468,12 +513,16 @@ export function renderRecapView(container, ctx) {
   const filter = FILTER_OPTIONS.some(o => o.key === ctx.recapFilter) ? ctx.recapFilter : 'all';
   const recap = computeRecapMetrics(state);
   const namesList = formatParticipantNamesList(state.participants);
+  const isSolo = recap.configuredCount === 1;
+  const soloDays = isSolo
+    ? (state.participants.map(p => recap.perParticipant[p.id]).find(b => b.configured)?.daysCompleted || 0)
+    : 0;
 
   if (recap.configuredCount === 0 && recap.combinedReps === 0) {
     container.innerHTML = `
       <div class="card empty-target-box" style="padding:36px 24px;">
         <div style="font-size:32px;" aria-hidden="true">✨</div>
-        <h2 class="section-heading">Your 5-Day Recap will bloom here</h2>
+        <h1 class="section-heading">Your 5-Day Recap will bloom here</h1>
         <p class="section-sub" style="max-width:440px;">
           Once you set daily targets and log reps for ${escapeHtml(namesList)}, you&rsquo;ll see your combined totals, daily journey chart, consistency stamp grids, and a keepsake poster you can save as a PNG.
         </p>
@@ -491,6 +540,22 @@ export function renderRecapView(container, ctx) {
     };
     return;
   }
+
+  const dayInfo = getChallengeDayInfo(state.startDate);
+  const day5Done = isDay5Complete(state);
+  let eyebrowText = `5-Day Recap · ${namesList}`;
+  if (!day5Done) {
+    eyebrowText = state.startDate
+      ? `5-Day Recap · Day ${dayInfo.clampedDay} of 5 · In Progress`
+      : '5-Day Recap · In Progress';
+  }
+
+  const heroMetricLabel = isSolo
+    ? `${recap.combinedReps.toLocaleString()} reps logged`
+    : `${recap.combinedReps.toLocaleString()} reps together`;
+  const heroSyncClause = isSolo
+    ? `★ ${soloDays} / 5 Full ${soloDays === 1 ? 'Day' : 'Days'}`
+    : `★ ${recap.teamSyncDays} / 5 Team Sync ${recap.teamSyncDays === 1 ? 'Day' : 'Days'}`;
 
   const filterPillsHtml = FILTER_OPTIONS.map(opt => `
     <button
@@ -516,10 +581,10 @@ export function renderRecapView(container, ctx) {
     <div class="stack-lg">
       <section class="recap-hero" aria-label="5-Day Recap summary">
         <div>
-          <span class="recap-eyebrow">5-Day Recap &middot; ${escapeHtml(namesList)}</span>
-          <h1 class="recap-big-title tabular">${recap.combinedReps.toLocaleString()} reps together</h1>
+          <span class="recap-eyebrow">${escapeHtml(eyebrowText)}</span>
+          <h1 class="recap-big-title tabular">${escapeHtml(heroMetricLabel)}</h1>
           <p class="recap-hero-sub">
-            ★ ${recap.teamSyncDays} / 5 Team Sync ${recap.teamSyncDays === 1 ? 'Day' : 'Days'}${recap.totalBonusReps > 0 ? ` &middot; +${recap.totalBonusReps.toLocaleString()} bonus reps above goals` : ''} &middot; Every rep builds your shared rhythm.
+            ${escapeHtml(heroSyncClause)}${recap.totalBonusReps > 0 ? ` &middot; +${recap.totalBonusReps.toLocaleString()} bonus reps above goals` : ''} &middot; Every rep builds your steady rhythm.
           </p>
         </div>
         <div class="recap-hero-actions">
@@ -531,13 +596,13 @@ export function renderRecapView(container, ctx) {
         </div>
       </section>
 
-      ${renderImpactCards(recap)}
+      ${renderImpactCards(state, recap)}
 
       <section class="card stack-md" aria-labelledby="journey-heading">
         <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;">
           <div>
             <h2 id="journey-heading" class="section-heading">Daily Journey (Days 1&ndash;5)</h2>
-            <p class="section-sub">Hover or focus any day to inspect everyone&rsquo;s reps and goal progress.</p>
+            <p class="section-sub">Tap or hover any day to inspect everyone&rsquo;s reps and goal progress.</p>
           </div>
           <div class="filter-pills" role="group" aria-label="Chart metric filter">
             ${filterPillsHtml}
@@ -547,7 +612,7 @@ export function renderRecapView(container, ctx) {
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;">
           ${chartLegendHtml}
           <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);">
-            <span style="width:18px;border-top:2px dashed #3DA35D;display:inline-block;"></span>
+            <span style="width:18px;border-top:2px dashed #287542;display:inline-block;"></span>
             ${filter === 'all' ? '100% daily goal' : 'Daily goal line'}
           </span>
         </div>
@@ -563,106 +628,126 @@ export function renderRecapView(container, ctx) {
     </div>
   `;
 
-  // Button click delegation
+  // Interactive tooltip helpers (click-toggle + outside-click dismiss inside container.onclick)
+  const chartWrap = container.querySelector('#recap-chart-wrap');
+  const tooltip = container.querySelector('#recap-chart-tooltip');
+  let activeTooltipDay = null;
+
+  const hideTooltip = () => {
+    activeTooltipDay = null;
+    if (tooltip) tooltip.classList.add('hidden');
+    chartWrap?.querySelectorAll('.chart-hit-zone').forEach(z => z.setAttribute('fill', 'transparent'));
+  };
+
+  const showTooltipForGroup = (group) => {
+    if (!chartWrap || !tooltip) return;
+    const day = Number(group.dataset.day);
+    const dEntry = recap.daily.find(d => d.day === day);
+    if (!dEntry) return;
+    activeTooltipDay = day;
+
+    chartWrap.querySelectorAll('.chart-hit-zone').forEach(z => z.setAttribute('fill', 'transparent'));
+    const hitZone = group.querySelector('.chart-hit-zone');
+    if (hitZone) hitZone.setAttribute('fill', 'rgba(44, 37, 32, 0.055)');
+
+    const dateStr = formatDayDate(state.startDate, day);
+    const syncTag = isTeamSyncDay(state, day) ? ' · ★ Team Sync' : '';
+    const lines = state.participants.map(p => {
+      const pal = getParticipantPalette(p);
+      const row = dEntry.byParticipant[p.id];
+      const bucket = recap.perParticipant[p.id];
+      let metricText = `${row.pct}% of daily goals`;
+      if (filter !== 'all') {
+        const tgt = Number(p.targets?.[filter]);
+        if (tgt > 0) {
+          metricText = `${row[filter]} / ${tgt}`;
+        } else if (bucket.configured && row[filter] === 0) {
+          metricText = 'Skipped';
+        } else {
+          metricText = `${row[filter]} reps`;
+        }
+      }
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:3px;">
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span style="width:8px;height:8px;border-radius:50%;background:${pal.color};flex-shrink:0;"></span>
+            ${escapeHtml(p.name)}
+          </span>
+          <span class="tabular" style="font-weight:800;">${escapeHtml(metricText)}</span>
+        </div>
+      `;
+    }).join('');
+
+    tooltip.innerHTML = `
+      <div style="font-weight:800;margin-bottom:2px;">Day ${day}${dateStr ? ` (${escapeHtml(dateStr)})` : ''}${syncTag}</div>
+      ${lines}
+    `;
+    tooltip.classList.remove('hidden');
+
+    const wrapRect = chartWrap.getBoundingClientRect();
+    const groupRect = group.getBoundingClientRect();
+    const tipW = tooltip.offsetWidth || 160;
+    const tipH = tooltip.offsetHeight || 72;
+
+    let left = groupRect.left - wrapRect.left + chartWrap.scrollLeft + groupRect.width / 2 - tipW / 2;
+    const maxLeft = Math.max(8, chartWrap.scrollWidth - tipW - 8);
+    left = Math.max(8, Math.min(maxLeft, left));
+
+    let top = groupRect.top - wrapRect.top - tipH - 6;
+    if (top < 6) top = 6;
+
+    tooltip.style.left = `${left.toFixed(0)}px`;
+    tooltip.style.top = `${top.toFixed(0)}px`;
+  };
+
   container.onclick = (e) => {
     const target = e.target.closest('[data-action]');
-    if (!target || !container.contains(target)) return;
-    const action = target.dataset.action;
+    if (target && container.contains(target)) {
+      const action = target.dataset.action;
+      if (action === 'select-filter') {
+        const nextFilter = target.dataset.filter;
+        if (nextFilter && ctx.onSelectFilter) ctx.onSelectFilter(nextFilter);
+        return;
+      }
+      if (action === 'export-png') {
+        if (ctx.onExportPng) ctx.onExportPng();
+        return;
+      }
+      if (action === 'go-setup') {
+        if (ctx.onGoToSetup) ctx.onGoToSetup();
+        return;
+      }
+      if (action === 'go-tracker') {
+        if (ctx.onGoToTracker) ctx.onGoToTracker();
+        return;
+      }
+    }
 
-    if (action === 'select-filter') {
-      const nextFilter = target.dataset.filter;
-      if (nextFilter && ctx.onSelectFilter) ctx.onSelectFilter(nextFilter);
+    const clickedGroup = e.target.closest?.('.chart-day-group');
+    if (clickedGroup && chartWrap?.contains(clickedGroup)) {
+      const day = Number(clickedGroup.dataset.day);
+      if (activeTooltipDay === day) hideTooltip();
+      else showTooltipForGroup(clickedGroup);
       return;
     }
 
-    if (action === 'export-png') {
-      if (ctx.onExportPng) ctx.onExportPng();
-      return;
-    }
-
-    if (action === 'go-setup') {
-      if (ctx.onGoToSetup) ctx.onGoToSetup();
-      return;
-    }
-
-    if (action === 'go-tracker') {
-      if (ctx.onGoToTracker) ctx.onGoToTracker();
+    if (activeTooltipDay !== null) {
+      hideTooltip();
     }
   };
 
-  // Interactive tooltip for SVG Daily Journey Chart
-  const chartWrap = container.querySelector('#recap-chart-wrap');
-  const tooltip = container.querySelector('#recap-chart-tooltip');
-  if (chartWrap && tooltip) {
-    const hideTooltip = () => {
-      tooltip.classList.add('hidden');
-      chartWrap.querySelectorAll('.chart-hit-zone').forEach(z => z.setAttribute('fill', 'transparent'));
-    };
-
-    const showTooltipForGroup = (group) => {
-      const day = Number(group.dataset.day);
-      const dEntry = recap.daily.find(d => d.day === day);
-      if (!dEntry) return;
-
-      chartWrap.querySelectorAll('.chart-hit-zone').forEach(z => z.setAttribute('fill', 'transparent'));
-      const hitZone = group.querySelector('.chart-hit-zone');
-      if (hitZone) hitZone.setAttribute('fill', 'rgba(44, 37, 32, 0.045)');
-
-      const dateStr = formatDayDate(state.startDate, day);
-      const syncTag = isTeamSyncDay(state, day) ? ' · ★ Team Sync' : '';
-      const lines = state.participants.map(p => {
-        const pal = getParticipantPalette(p);
-        const row = dEntry.byParticipant[p.id];
-        const bucket = recap.perParticipant[p.id];
-        let metricText = `${row.pct}% of daily goals`;
-        if (filter !== 'all') {
-          const tgt = Number(p.targets?.[filter]);
-          if (tgt > 0) {
-            metricText = `${row[filter]} / ${tgt}`;
-          } else if (bucket.configured && row[filter] === 0) {
-            metricText = 'Skipped';
-          } else {
-            metricText = `${row[filter]} reps`;
-          }
-        }
-        return `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:3px;">
-            <span style="display:inline-flex;align-items:center;gap:6px;">
-              <span style="width:8px;height:8px;border-radius:50%;background:${pal.color};flex-shrink:0;"></span>
-              ${escapeHtml(p.name)}
-            </span>
-            <span class="tabular" style="font-weight:800;">${escapeHtml(metricText)}</span>
-          </div>
-        `;
-      }).join('');
-
-      tooltip.innerHTML = `
-        <div style="font-weight:800;margin-bottom:2px;">Day ${day}${dateStr ? ` (${escapeHtml(dateStr)})` : ''}${syncTag}</div>
-        ${lines}
-      `;
-      tooltip.classList.remove('hidden');
-
-      const wrapRect = chartWrap.getBoundingClientRect();
-      const groupRect = group.getBoundingClientRect();
-      const tipW = tooltip.offsetWidth || 160;
-      const tipH = tooltip.offsetHeight || 72;
-
-      let left = groupRect.left - wrapRect.left + chartWrap.scrollLeft + groupRect.width / 2 - tipW / 2;
-      const maxLeft = Math.max(8, chartWrap.scrollWidth - tipW - 8);
-      left = Math.max(8, Math.min(maxLeft, left));
-
-      let top = groupRect.top - wrapRect.top - tipH - 6;
-      if (top < 6) top = 6;
-
-      tooltip.style.left = `${left.toFixed(0)}px`;
-      tooltip.style.top = `${top.toFixed(0)}px`;
-    };
-
-    chartWrap.querySelectorAll('.chart-day-group').forEach(group => {
-      group.addEventListener('mouseenter', () => showTooltipForGroup(group));
-      group.addEventListener('focus', () => showTooltipForGroup(group));
-      group.addEventListener('mouseleave', hideTooltip);
-      group.addEventListener('blur', hideTooltip);
+  chartWrap?.querySelectorAll('.chart-day-group').forEach(group => {
+    group.addEventListener('mouseenter', () => showTooltipForGroup(group));
+    group.addEventListener('focus', () => showTooltipForGroup(group));
+    group.addEventListener('mouseleave', hideTooltip);
+    group.addEventListener('blur', hideTooltip);
+    group.addEventListener('keydown', (ke) => {
+      if (ke.key === 'Enter' || ke.key === ' ') {
+        ke.preventDefault();
+        const day = Number(group.dataset.day);
+        if (activeTooltipDay === day) hideTooltip();
+        else showTooltipForGroup(group);
+      }
     });
-  }
+  });
 }

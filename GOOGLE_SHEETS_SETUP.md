@@ -35,8 +35,7 @@ Once a one-time OAuth Client ID is added, first-time setup is a single tap right
   ```js
   export const APP_CONFIG = {
     googleClientId: 'YOUR_CLIENT_ID.apps.googleusercontent.com',
-    defaultProdSheetId: '',
-    defaultTestSheetId: '',
+    defaultSheetId: 'YOUR_DEFAULT_SHEET_ID',
     sheetsApiBaseUrl: ''
   };
   ```
@@ -75,12 +74,12 @@ From the green **`✓ Connected to your private Google Sheet`** card on Setup:
 
 ---
 
-## Optional: Switching Backing Sheets & E2E Testing (Hidden Admin Console)
+## Optional: Switching the Active Sheet & Diagnostics (Hidden Admin Console)
 
-Want to switch to a separate **Test Backing Sheet** (for safe dry runs without touching your real challenge data) or run automated round-trip sync checks?
+Want to point your browser at a different Google Sheet, create a brand-new sheet, or run round-trip sync diagnostics?
 
 - Open the **Hidden Admin Console** by rapidly tapping **`♥`** in the top-left header **5 times within 2.5 seconds** (or pressing **`Ctrl+Shift+A`** / **`Cmd+Shift+A`**).
-- From there you can create or switch to a separate **Test Backing Sheet** (activating the amber **TEST MODE** ribbon with strict Final Sheet isolation), run the **Live Round-Trip Test**, seed sample days, preview celebrations, and inspect live API sync logs.
+- From there you can paste any Google Sheet ID/URL and click **`Use This Sheet`**, click **`+ Create New Sheet`**, click **`Reset to Default`**, run the **Live Round-Trip Test**, seed sample days, preview celebrations, clear logs, and inspect live API sync logs. Sheet overrides apply only to your browser.
 
 ---
 

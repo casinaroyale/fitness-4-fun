@@ -11,7 +11,8 @@ import {
   hasParticipantTargets,
   isDay5Complete,
   isPartnerDayDone,
-  isTeamSyncDay
+  isTeamSyncDay,
+  renderExerciseIcon
 } from '../state.js';
 
 const RING_RADIUS = 30;
@@ -214,7 +215,7 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
         ${buildRingSvg(prog.cappedPct, prog.pct, ringColor, prog.completed)}
         <div class="exercise-meta">
           <div class="exercise-title-row">
-            <span aria-hidden="true">${ex.icon}</span>
+            ${renderExerciseIcon(ex.key, 26)}
             <span class="exercise-name">${escapeHtml(ex.label)}</span>
             <span data-role="badge-slot">${buildCardBadgeHtml(prog, false)}</span>
           </div>

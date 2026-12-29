@@ -3,18 +3,18 @@ import { APP_CONFIG } from './config.js';
 export const MAX_DAILY_REPS = 9999;
 
 export const EXERCISES = [
-  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#EF6348', soft: '#FDECE7', dark: '#C0422A', icon: '💪' },
-  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#2A9D8F', soft: '#E5F5F2', dark: '#1D7469', icon: '🙌' },
-  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#E59F24', soft: '#FDF4E1', dark: '#8C5B05', icon: '🔥' }
+  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#E63946', soft: '#FDE8EA', dark: '#B01E2B', icon: '💪' },
+  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#3A86FF', soft: '#E6F0FF', dark: '#1456C2', icon: '🙌' },
+  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#E09F00', soft: '#FFF2CC', dark: '#7D5600', icon: '🔥' }
 ];
 
 export const PARTICIPANT_PALETTE = [
-  { name: 'Coral', color: '#E86F52', soft: '#FDECE7', border: '#F4C6BA', dark: '#B04328' },
-  { name: 'Sage Teal', color: '#2A9D8F', soft: '#E5F5F2', border: '#B2DFDA', dark: '#1C7368' },
-  { name: 'Plum Berry', color: '#8E5A9E', soft: '#F5ECF8', border: '#DEC5E6', dark: '#6B3E78' },
-  { name: 'Golden Ochre', color: '#C98A1A', soft: '#FDF4E1', border: '#EED69C', dark: '#96640B' },
-  { name: 'Coastal Blue', color: '#3D7BB8', soft: '#EAF2FA', border: '#C0D6EC', dark: '#295B8D' },
-  { name: 'Olive Leaf', color: '#5E8C4A', soft: '#EDF4E9', border: '#C8DEC0', dark: '#416830' }
+  { name: 'Crimson Pop', color: '#E63946', soft: '#FDE8EA', border: '#16261E', dark: '#B01E2B' },
+  { name: 'Electric Azure', color: '#3A86FF', soft: '#E6F0FF', border: '#16261E', dark: '#1456C2' },
+  { name: 'Marigold Sun', color: '#E09F00', soft: '#FFF2CC', border: '#16261E', dark: '#7D5600' },
+  { name: 'Emerald Leaf', color: '#2B9348', soft: '#E3F6E8', border: '#16261E', dark: '#1D6B33' },
+  { name: 'Berry Plum', color: '#9B5DE5', soft: '#F3ECFD', border: '#16261E', dark: '#6229B0' },
+  { name: 'Tangerine Pop', color: '#F77F00', soft: '#FFF0E0', border: '#16261E', dark: '#A65200' }
 ];
 
 export const STORAGE_KEYS = {

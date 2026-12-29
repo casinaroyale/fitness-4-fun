@@ -96,7 +96,9 @@ function renderImpactCards(recap) {
             const bucket = recap.perParticipant[p.id];
             const val = bucket.totals[ex.key];
             const tgt = bucket.targets5Day[ex.key];
-            const pctText = tgt > 0 ? `${Math.round((val / tgt) * 100)}% of goal` : 'no target yet';
+            const pctText = tgt > 0
+              ? `${Math.round((val / tgt) * 100)}% of goal`
+              : (bucket.configured && val === 0 ? 'skipped' : 'no target yet');
             return `
               <span style="display:inline-flex;align-items:center;gap:5px;">
                 <span style="width:9px;height:9px;border-radius:50%;background:${pal.color};flex-shrink:0;"></span>
@@ -327,6 +329,7 @@ function renderStampGrids(state, recap) {
           }).join('');
 
           const rowsHtml = EXERCISES.map(ex => {
+            const isSkippedRow = bucket.configured && bucket.targets5Day[ex.key] === 0 && bucket.totals[ex.key] === 0;
             const cellsHtml = [1, 2, 3, 4, 5].map(d => {
               const prog = getExerciseProgress(state, d, p.id, ex.key);
               let symbol = '–';
@@ -359,6 +362,9 @@ function renderStampGrids(state, recap) {
                 bg = pal.soft;
                 border = pal.border;
                 color = pal.dark;
+              } else if (bucket.configured) {
+                border = 'transparent';
+                tip = `Day ${d} ${ex.label}: skipped`;
               }
 
               return `
@@ -372,7 +378,7 @@ function renderStampGrids(state, recap) {
             }).join('');
 
             return `
-              <div class="stamp-matrix-row">
+              <div class="stamp-matrix-row" style="${isSkippedRow ? 'opacity:0.55;' : ''}">
                 <span style="font-size:12px;font-weight:700;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(ex.label)}</span>
                 ${cellsHtml}
               </div>
@@ -436,7 +442,7 @@ function renderBadges(state, recap) {
         <article class="card" style="background:var(--gold-soft);border-color:var(--gold);">
           <div class="badge-eyebrow" style="color:var(--gold-dark);">★ Team Sync</div>
           <div class="badge-value tabular">${recap.teamSyncDays} / 5 Days</div>
-          <div class="badge-desc" style="color:#6E5314;">Days everyone completed all three goals together</div>
+          <div class="badge-desc" style="color:#6E5314;">Days everyone completed all their daily goals together</div>
         </article>
 
         <article class="card" style="background:var(--complete-soft);border-color:#B7DEC2;">
@@ -607,10 +613,17 @@ export function renderRecapView(container, ctx) {
       const lines = state.participants.map(p => {
         const pal = getParticipantPalette(p);
         const row = dEntry.byParticipant[p.id];
+        const bucket = recap.perParticipant[p.id];
         let metricText = `${row.pct}% of daily goals`;
         if (filter !== 'all') {
           const tgt = Number(p.targets?.[filter]);
-          metricText = tgt > 0 ? `${row[filter]} / ${tgt}` : `${row[filter]} reps`;
+          if (tgt > 0) {
+            metricText = `${row[filter]} / ${tgt}`;
+          } else if (bucket.configured && row[filter] === 0) {
+            metricText = 'Skipped';
+          } else {
+            metricText = `${row[filter]} reps`;
+          }
         }
         return `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:3px;">

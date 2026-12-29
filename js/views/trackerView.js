@@ -139,7 +139,7 @@ function buildDayDotsHtml(state, d) {
 }
 
 function computeBannerState(ctx, activeDay) {
-  const { celebrationBanner, state } = ctx;
+  const { celebrationBanner, state, dismissedSyncDays } = ctx;
 
   if (celebrationBanner) {
     const title = typeof celebrationBanner === 'string'
@@ -148,8 +148,11 @@ function computeBannerState(ctx, activeDay) {
     const sub = typeof celebrationBanner === 'string'
       ? ''
       : (celebrationBanner.sub || celebrationBanner.subtitle || celebrationBanner.message || '');
-    const showRecap = isDay5Complete(state);
-    const sig = `celebration|${title}|${sub}|${showRecap}`;
+    const ctaLabel = (typeof celebrationBanner === 'object' && celebrationBanner.ctaLabel)
+      ? celebrationBanner.ctaLabel
+      : 'View 5-Day Recap';
+    const showRecap = Boolean(celebrationBanner?.ctaLabel) || isDay5Complete(state);
+    const sig = `celebration|${title}|${sub}|${showRecap}|${ctaLabel}`;
     const html = `
       <div class="celebration-banner banner-slide" role="status" aria-live="polite">
         <div>
@@ -157,7 +160,7 @@ function computeBannerState(ctx, activeDay) {
           ${sub ? `<div class="celebration-banner-sub">${escapeHtml(sub)}</div>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          ${showRecap ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">View 5-Day Recap</button>` : ''}
+          ${showRecap ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">${escapeHtml(ctaLabel)}</button>` : ''}
           <button type="button" class="btn btn-soft btn-sm tap-spring" data-action="dismiss-banner">Dismiss</button>
         </div>
       </div>
@@ -165,7 +168,7 @@ function computeBannerState(ctx, activeDay) {
     return { sig, html };
   }
 
-  if (isTeamSyncDay(state, activeDay)) {
+  if (isTeamSyncDay(state, activeDay) && !dismissedSyncDays?.has?.(activeDay)) {
     const day5Done = activeDay === 5 && isDay5Complete(state);
     const sig = `teamsync|${activeDay}|${day5Done}`;
     const html = `
@@ -174,7 +177,10 @@ function computeBannerState(ctx, activeDay) {
           <div class="celebration-banner-title">★ Team Sync Day — Day ${activeDay} complete together!</div>
           <div class="celebration-banner-sub">Everyone showed up and completed all their daily goals. Warm high-fives all around.</div>
         </div>
-        ${day5Done ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">Celebrate in 5-Day Recap</button>` : ''}
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${day5Done ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">Celebrate in 5-Day Recap</button>` : ''}
+          <button type="button" class="btn btn-soft btn-sm tap-spring" data-action="dismiss-banner">Dismiss</button>
+        </div>
       </div>
     `;
     return { sig, html };
@@ -408,11 +414,10 @@ export function patchTrackerView(container, ctx, meta = {}) {
   // 4. Update count trigger, hint, and -1 disabled state
   const editBtn = card.querySelector('[data-action="start-edit"]');
   const countSpan = card.querySelector('[data-role="rep-count"]');
-  if (countSpan) countSpan.textContent = String(prog.count);
-  if (editBtn) {
-    editBtn.dataset.count = String(prog.count);
-    editBtn.setAttribute('aria-label', `Edit ${participant.name} ${exMeta.label} total, currently ${prog.count}`);
-  }
+  if (!editBtn || !countSpan) return false;
+  countSpan.textContent = String(prog.count);
+  editBtn.dataset.count = String(prog.count);
+  editBtn.setAttribute('aria-label', `Edit ${participant.name} ${exMeta.label} total, currently ${prog.count}`);
   const hintEl = card.querySelector('[data-role="exercise-hint"]');
   if (hintEl) {
     hintEl.textContent = getExerciseHint(prog);
@@ -450,6 +455,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   const mobileTabStatus = container.querySelector(`.partner-tab-btn[data-pid="${CSS.escape(participantId)}"] [data-role="tab-status"]`);
   if (mobileTabStatus) {
     mobileTabStatus.textContent = getPartnerTabStatusText(true, isDone, goalsHit, totalGoals);
+    mobileTabStatus.style.color = isDone ? 'var(--complete-dark)' : 'inherit';
   }
 
   // 7. Update active day pill dots & sync star (and dates if autoFilledStartDate changed)
@@ -656,13 +662,17 @@ export function renderTrackerView(container, ctx) {
       const color = target.dataset.color || '#2C2520';
       if (!Number.isFinite(delta) || delta === 0) return;
 
-      const label = delta > 0 ? `+${delta}` : '−1';
-      spawnFloatChip(
-        target,
-        label,
-        delta > 0 ? color : '#F6EDE4',
-        delta > 0 ? '#FFFFFF' : '#4F453E'
-      );
+      const card = target.closest('.exercise-card');
+      const currentCount = Number(card?.querySelector('[data-action="start-edit"]')?.dataset.count) || 0;
+      if (!(delta > 0 && currentCount >= MAX_DAILY_REPS)) {
+        const label = delta > 0 ? `+${delta}` : '−1';
+        spawnFloatChip(
+          target,
+          label,
+          delta > 0 ? color : '#F6EDE4',
+          delta > 0 ? '#FFFFFF' : '#4F453E'
+        );
+      }
 
       if (ctx.onUpdateReps) {
         ctx.onUpdateReps({
@@ -703,52 +713,61 @@ export function renderTrackerView(container, ctx) {
         if (done) return;
         done = true;
         input.replaceWith(target);
+        target.focus();
       };
-      const commit = () => {
+      const commit = (viaEnter = false) => {
         if (done) return;
         done = true;
         if (input.validity?.badInput) {
           if (ctx.onToast) ctx.onToast('Please enter a valid whole number.', 'error');
           input.replaceWith(target);
+          if (viaEnter) target.focus();
           return;
         }
         const raw = input.value.trim();
         if (raw === '') {
           input.replaceWith(target);
+          if (viaEnter) target.focus();
           return;
         }
         const num = Number(raw);
         if (!Number.isFinite(num) || num < 0 || num > MAX_DAILY_REPS) {
           if (ctx.onToast) ctx.onToast(`Enter a whole number between 0 and ${MAX_DAILY_REPS.toLocaleString()}.`, 'error');
           input.replaceWith(target);
+          if (viaEnter) target.focus();
           return;
         }
         const parsed = Math.floor(num);
         if (parsed === currentVal) {
           input.replaceWith(target);
+          if (viaEnter) target.focus();
           return;
         }
+        input.replaceWith(target);
         if (ctx.onUpdateReps) {
           ctx.onUpdateReps({
             day: activeDay,
             participantId: pid,
             exercise,
             exactValue: parsed,
-            anchorEl: wrap
+            anchorEl: target
           });
+        }
+        if (viaEnter && target.isConnected) {
+          target.focus();
         }
       };
 
       input.addEventListener('keydown', (ke) => {
         if (ke.key === 'Enter') {
           ke.preventDefault();
-          commit();
+          commit(true);
         } else if (ke.key === 'Escape') {
           ke.preventDefault();
           cancel();
         }
       });
-      input.addEventListener('blur', commit);
+      input.addEventListener('blur', () => commit(false));
     }
   };
 
@@ -790,9 +809,13 @@ export function renderTrackerView(container, ctx) {
     const pid = form.dataset.pid;
     const exercise = form.dataset.exercise;
     const color = form.dataset.color || '#2C2520';
-    const toggleBtn = form.closest('.exercise-card')?.querySelector('[data-action="toggle-custom"]');
+    const card = form.closest('.exercise-card');
+    const toggleBtn = card?.querySelector('[data-action="toggle-custom"]');
+    const currentCount = Number(card?.querySelector('[data-action="start-edit"]')?.dataset.count) || 0;
 
-    spawnFloatChip(toggleBtn || submitBtn || input, `+${delta}`, color, '#FFFFFF');
+    if (!(delta > 0 && currentCount >= MAX_DAILY_REPS)) {
+      spawnFloatChip(toggleBtn || submitBtn || input, `+${delta}`, color, '#FFFFFF');
+    }
     input.value = '';
     form.classList.add('hidden');
     toggleBtn?.setAttribute('aria-expanded', 'false');
@@ -805,6 +828,9 @@ export function renderTrackerView(container, ctx) {
         delta,
         anchorEl: toggleBtn || submitBtn || input
       });
+    }
+    if (toggleBtn?.isConnected) {
+      toggleBtn.focus();
     }
   };
 }

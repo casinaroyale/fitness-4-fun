@@ -9,7 +9,7 @@ export const EXERCISES = [
 ];
 
 export const PARTICIPANT_PALETTE = [
-  { name: 'Coral', color: '#E86F52', soft: '#FDECE7', border: '#F4C6BA', dark: '#BC4B30' },
+  { name: 'Coral', color: '#E86F52', soft: '#FDECE7', border: '#F4C6BA', dark: '#B04328' },
   { name: 'Sage Teal', color: '#2A9D8F', soft: '#E5F5F2', border: '#B2DFDA', dark: '#1C7368' },
   { name: 'Plum Berry', color: '#8E5A9E', soft: '#F5ECF8', border: '#DEC5E6', dark: '#6B3E78' },
   { name: 'Golden Ochre', color: '#C98A1A', soft: '#FDF4E1', border: '#EED69C', dark: '#96640B' },
@@ -125,7 +125,9 @@ export function saveEnvConfig(cfg) {
 
 export function normalizeTargetValue(val) {
   if (val === '' || val === null || val === undefined) return null;
-  const num = Number(val);
+  const cleaned = typeof val === 'string' ? val.replace(/,/g, '').trim() : val;
+  if (cleaned === '') return null;
+  const num = Number(cleaned);
   if (!Number.isFinite(num) || num <= 0) return null;
   return Math.min(MAX_DAILY_REPS, Math.floor(num));
 }

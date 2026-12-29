@@ -299,7 +299,7 @@ function parseStartDateCell(val) {
 function buildSettingsRows(state) {
   return [
     ['Key', 'Value'],
-    ['challengeTitle', state.challengeTitle || '5-Day Together'],
+    ['challengeTitle', state.challengeTitle || 'Welcome 2027 Fitness Challenge'],
     ['startDate', state.startDate || '']
   ];
 }
@@ -552,7 +552,7 @@ async function ensureRequiredTabs(id, env) {
 export async function createChallengeSpreadsheet({ title, env = 'prod', initialState } = {}) {
   const apiBase = getSheetsApiBase();
   const startedAll = performance.now();
-  const sheetTitle = String(title || '5-Day Together').trim() || '5-Day Together';
+  const sheetTitle = String(title || 'Welcome 2027 Fitness Challenge').trim() || 'Welcome 2027 Fitness Challenge';
   const seedState = initialState ? normalizeState(initialState) : createInitialState();
 
   emitSyncStatus('syncing', 'Creating Sheet…');

@@ -71,15 +71,21 @@ function getPartnerTabStatusText(configured, isDone, goalsHit, totalGoals) {
   return `${goalsHit}/${totalGoals}`;
 }
 
+const LIGHT_AVATAR_COLORS = new Set(['#E09F00', '#FFB703', '#F77F00', '#E6B800', '#FFD60A']);
+
+function getAvatarInk(colorHex) {
+  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#16261E' : '#FFFFFF';
+}
+
 function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
   const offset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, cappedPct)) / 100);
   const label = completed ? '✓' : `${rawPct}%`;
-  const textFill = completed ? '#287542' : '#2C2520';
+  const textFill = completed ? '#1D6B33' : '#16261E';
   const fontSize = completed ? 18 : 13;
 
   return `
     <svg data-role="ring-svg" width="76" height="76" viewBox="0 0 76 76" aria-hidden="true" style="flex-shrink:0;">
-      <circle data-role="ring-bg" cx="38" cy="38" r="${RING_RADIUS}" fill="${completed ? '#E8F5EC' : 'none'}" stroke="#EFE6DC" stroke-width="7"></circle>
+      <circle data-role="ring-bg" cx="38" cy="38" r="${RING_RADIUS}" fill="${completed ? '#E3F6E8' : 'none'}" stroke="#DDE7DC" stroke-width="7"></circle>
       <circle
         data-role="ring-arc"
         cx="38"
@@ -111,10 +117,10 @@ function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
 function buildCardBadgeHtml(prog, animate = false) {
   const pop = animate ? ' stamp-pop' : '';
   if (prog.completed && prog.bonus > 0) {
-    return `<span class="bonus-stamp${pop}">+${prog.bonus} bonus</span>`;
+    return `<span class="bonus-stamp${pop}">+${prog.bonus} BONUS</span>`;
   }
   if (prog.completed) {
-    return `<span class="hit-stamp${pop}">Goal hit!</span>`;
+    return `<span class="hit-stamp${pop}">GOAL HIT!</span>`;
   }
   return '';
 }
@@ -124,17 +130,17 @@ function buildDayDotsHtml(state, d) {
     const pal = getParticipantPalette(p);
     const configured = hasParticipantTargets(p);
     if (!configured) {
-      return `<span class="day-dot" style="background:transparent;border:1.5px dashed #CBBCAE;" title="${escapeHtml(p.name)}: targets unset"></span>`;
+      return `<span class="day-dot" style="background:transparent;border:1.5px dashed #4C6055;" title="${escapeHtml(p.name)}: targets unset"></span>`;
     }
     const done = isPartnerDayDone(state, d, p.id);
     const pct = getPartnerDayPct(state, d, p.id);
     if (done) {
-      return `<span class="day-dot" style="background:${pal.color};" title="${escapeHtml(p.name)}: Day ${d} complete"></span>`;
+      return `<span class="day-dot" style="background:${pal.color};border:1.5px solid #16261E;" title="${escapeHtml(p.name)}: Day ${d} complete"></span>`;
     }
     if (pct > 0) {
       return `<span class="day-dot" style="background:${pal.soft};border:1.5px solid ${pal.color};" title="${escapeHtml(p.name)}: ${pct}%"></span>`;
     }
-    return `<span class="day-dot" style="background:#E2D6CA;" title="${escapeHtml(p.name)}: not started"></span>`;
+    return `<span class="day-dot" style="background:#DDE7DC;border:1.5px solid #4C6055;" title="${escapeHtml(p.name)}: not started"></span>`;
   }).join('');
 }
 
@@ -193,7 +199,7 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
   const prog = getExerciseProgress(state, activeDay, participant.id, ex.key);
   const cardKey = `${activeDay}-${participant.id}-${ex.key}`;
   const isGlowing = glowKey === cardKey;
-  const ringColor = prog.completed ? '#3DA35D' : ex.color;
+  const ringColor = prog.completed ? '#2B9348' : ex.color;
   const hintText = getExerciseHint(prog);
   const drawerId = `custom-drawer-${escapeHtml(cardKey)}`;
 
@@ -312,7 +318,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
     >
       <div class="participant-header">
         <div class="participant-identity">
-          <div class="avatar-circle" style="background:${pal.color};" aria-hidden="true">${escapeHtml(initial)}</div>
+          <div class="avatar-circle" style="background:${pal.color};color:${getAvatarInk(pal.color)};" aria-hidden="true">${escapeHtml(initial)}</div>
           <div style="min-width:0;">
             <div class="participant-name">${escapeHtml(p.name)}</div>
             <div data-role="participant-status" class="participant-status">${escapeHtml(statusText)}</div>
@@ -321,7 +327,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
         <span
           data-role="goals-badge"
           class="goals-badge tabular"
-          style="color:${isDone ? 'var(--complete-dark)' : pal.dark};border-color:${isDone ? '#B7DEC2' : pal.border};"
+          style="color:${isDone ? 'var(--complete-dark)' : pal.dark};background:${isDone ? 'var(--complete-soft)' : 'var(--surface)'};border-color:var(--border);"
         >
           ${configured ? (isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`) : 'Setup'}
         </span>
@@ -337,7 +343,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
           aria-valuemin="0"
           aria-valuemax="100"
         >
-          <div data-role="progress-fill" class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#3DA35D' : pal.color};"></div>
+          <div data-role="progress-fill" class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#2B9348' : pal.color};"></div>
         </div>
         <div class="stack-sm">
           ${activeExercises.map(ex => renderExerciseCard(state, activeDay, p, ex, glowKey)).join('')}
@@ -377,7 +383,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   if (!card || !col) return false;
 
   const prog = getExerciseProgress(state, activeDay, participantId, exercise);
-  const ringColor = prog.completed ? '#3DA35D' : exMeta.color;
+  const ringColor = prog.completed ? '#2B9348' : exMeta.color;
   const offset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, prog.cappedPct)) / 100);
 
   // 1. Update card completion & glow
@@ -392,7 +398,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   const ringBg = card.querySelector('[data-role="ring-bg"]');
   const ringArc = card.querySelector('[data-role="ring-arc"]');
   const ringText = card.querySelector('[data-role="ring-text"]');
-  if (ringBg) ringBg.setAttribute('fill', prog.completed ? '#E8F5EC' : 'none');
+  if (ringBg) ringBg.setAttribute('fill', prog.completed ? '#E3F6E8' : 'none');
   if (ringArc) {
     ringArc.setAttribute('stroke', ringColor);
     ringArc.setAttribute('stroke-dashoffset', offset.toFixed(2));
@@ -400,7 +406,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   if (ringText) {
     ringText.textContent = prog.completed ? '✓' : `${prog.pct}%`;
     ringText.setAttribute('font-size', prog.completed ? '18' : '13');
-    ringText.setAttribute('fill', prog.completed ? '#287542' : '#2C2520');
+    ringText.setAttribute('fill', prog.completed ? '#1D6B33' : '#16261E');
   }
 
   // 3. Update single-slot badge (animate ONLY when newly appearing or upgrading)
@@ -440,7 +446,8 @@ export function patchTrackerView(container, ctx, meta = {}) {
   if (goalsBadge) {
     goalsBadge.textContent = isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`;
     goalsBadge.style.color = isDone ? 'var(--complete-dark)' : pal.dark;
-    goalsBadge.style.borderColor = isDone ? '#B7DEC2' : pal.border;
+    goalsBadge.style.background = isDone ? 'var(--complete-soft)' : 'var(--surface)';
+    goalsBadge.style.borderColor = 'var(--border)';
   }
 
   const progTrack = col.querySelector('[data-role="progress-track"]');
@@ -448,7 +455,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   if (progTrack) progTrack.setAttribute('aria-valuenow', String(pct));
   if (progFill) {
     progFill.style.width = `${pct}%`;
-    progFill.style.background = isDone ? '#3DA35D' : pal.color;
+    progFill.style.background = isDone ? '#2B9348' : pal.color;
   }
 
   // 6. Update mobile partner tab status

@@ -588,7 +588,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     };
   } else if (!prevExDone && nextProg.completed) {
     setGlow(cardGlowKey);
-    burstAtElement(sourceEl, exMeta?.color);
+    burstAtElement(sourceEl, '#E8AE38');
     playTargetHit();
     // Tier 1 stays as floating toast + card glow (zero layout shift!)
     showToast(`🎉 ${pName} hit ${exLabel}! (${nextProg.count}/${nextProg.target})`, 'success');
@@ -1213,7 +1213,7 @@ function handleClearLogs(sheetLabel) {
 
 function handlePreviewTier(tier) {
   if (tier === 1) {
-    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#E85D3F');
+    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#E8AE38');
     playTargetHit();
     showToast('Preview · Tier 1 Target Hit!', 'success');
   } else if (tier === 2) {

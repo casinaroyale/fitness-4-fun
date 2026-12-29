@@ -72,10 +72,10 @@ function getPartnerTabStatusText(configured, isDone, goalsHit, totalGoals) {
   return `${goalsHit}/${totalGoals}`;
 }
 
-const LIGHT_AVATAR_COLORS = new Set(['#F2B538', '#E09619', '#D98E14']);
+const LIGHT_AVATAR_COLORS = new Set(['#F0A892', '#E07356', '#F5C4B5']);
 
 function getAvatarInk(colorHex) {
-  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#22201D' : '#FFFFFF';
+  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#22201D' : '#FCFBF9';
 }
 
 function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
@@ -139,9 +139,9 @@ function buildDayDotsHtml(state, d) {
       return `<span class="day-dot" style="background:${pal.color};" title="${escapeHtml(p.name)}: Day ${d} complete"></span>`;
     }
     if (pct > 0) {
-      return `<span class="day-dot" style="background:${pal.soft};border:1.5px solid ${pal.color};" title="${escapeHtml(p.name)}: ${pct}%"></span>`;
+      return `<span class="day-dot" style="background:${pal.color};opacity:0.45;" title="${escapeHtml(p.name)}: ${pct}%"></span>`;
     }
-    return `<span class="day-dot" style="background:#DDD7CC;" title="${escapeHtml(p.name)}: not started"></span>`;
+    return `<span class="day-dot" style="background:#D4CBBF;" title="${escapeHtml(p.name)}: not started"></span>`;
   }).join('');
 }
 
@@ -242,12 +242,12 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
           <button
             type="button"
             class="qa-btn tap-spring"
-            style="background:${ex.soft};color:${ex.dark};border-color:${ex.color}44;border-bottom-color:${ex.color};"
+            style="background:#EDF3FC;color:#214C8A;border-color:rgba(53,111,191,0.28);border-bottom-color:#356FBF;"
             data-action="quick-add"
             data-pid="${escapeHtml(participant.id)}"
             data-exercise="${escapeHtml(ex.key)}"
             data-delta="${step}"
-            data-color="${ex.dark}"
+            data-color="#356FBF"
             aria-label="Add ${step} ${escapeHtml(ex.label)} for ${escapeHtml(participant.name)}"
           >+${step}</button>
         `).join('')}
@@ -314,7 +314,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
   return `
     <section
       class="participant-col ${mobileHidden}"
-      style="background:${pal.soft};border-color:${pal.border};"
+      style="background:#FCFBF9;border-color:#E5DFD4;"
       data-participant-id="${escapeHtml(p.id)}"
     >
       <div class="participant-header">
@@ -328,7 +328,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
         <span
           data-role="goals-badge"
           class="goals-badge tabular"
-          style="color:${isDone ? 'var(--complete-dark)' : pal.dark};background:${isDone ? 'var(--complete-soft)' : 'var(--surface)'};border-color:${isDone ? '#B8DFC5' : pal.border};"
+          style="color:${isDone ? 'var(--complete-dark)' : 'var(--ink)'};background:${isDone ? 'var(--complete-soft)' : 'var(--surface-soft)'};border-color:${isDone ? '#B8DFC5' : 'var(--border)'};"
         >
           ${configured ? (isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`) : 'Setup'}
         </span>
@@ -344,7 +344,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
           aria-valuemin="0"
           aria-valuemax="100"
         >
-          <div data-role="progress-fill" class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#2E9A54' : pal.color};"></div>
+          <div data-role="progress-fill" class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#2E9A54' : '#2B2825'};"></div>
         </div>
         <div class="stack-sm">
           ${activeExercises.map(ex => renderExerciseCard(state, activeDay, p, ex, glowKey)).join('')}
@@ -446,9 +446,9 @@ export function patchTrackerView(container, ctx, meta = {}) {
   const goalsBadge = col.querySelector('[data-role="goals-badge"]');
   if (goalsBadge) {
     goalsBadge.textContent = isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`;
-    goalsBadge.style.color = isDone ? 'var(--complete-dark)' : pal.dark;
-    goalsBadge.style.background = isDone ? 'var(--complete-soft)' : 'var(--surface)';
-    goalsBadge.style.borderColor = isDone ? '#B8DFC5' : pal.border;
+    goalsBadge.style.color = isDone ? 'var(--complete-dark)' : 'var(--ink)';
+    goalsBadge.style.background = isDone ? 'var(--complete-soft)' : 'var(--surface-soft)';
+    goalsBadge.style.borderColor = isDone ? '#B8DFC5' : 'var(--border)';
   }
 
   const progTrack = col.querySelector('[data-role="progress-track"]');
@@ -456,7 +456,7 @@ export function patchTrackerView(container, ctx, meta = {}) {
   if (progTrack) progTrack.setAttribute('aria-valuenow', String(pct));
   if (progFill) {
     progFill.style.width = `${pct}%`;
-    progFill.style.background = isDone ? '#2E9A54' : pal.color;
+    progFill.style.background = isDone ? '#2E9A54' : '#2B2825';
   }
 
   // 6. Update mobile partner tab status
@@ -577,7 +577,7 @@ export function renderTrackerView(container, ctx) {
       <button
         type="button"
         class="partner-tab-btn tap-spring ${active ? 'active' : ''}"
-        style="${active ? `color:${pal.dark};` : ''}"
+        style="${active ? 'color:var(--ink);' : ''}"
         data-action="select-mobile-participant"
         data-pid="${escapeHtml(p.id)}"
         aria-pressed="${active ? 'true' : 'false'}"
@@ -677,8 +677,8 @@ export function renderTrackerView(container, ctx) {
         spawnFloatChip(
           target,
           label,
-          delta > 0 ? color : '#F6EDE4',
-          delta > 0 ? '#FFFFFF' : '#4F453E'
+          delta > 0 ? color : '#EFECE5',
+          delta > 0 ? '#FFFFFF' : '#3F3C36'
         );
       }
 

@@ -8,6 +8,7 @@ import {
 
 const FONT_SANS = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
 const FONT_DISPLAY = "'Fraunces', Georgia, serif";
+const INK = '#16261E';
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -23,6 +24,20 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function drawRisoCard(ctx, x, y, w, h, r, fill, offset = 6, lineWidth = 3) {
+  if (offset > 0) {
+    ctx.fillStyle = INK;
+    roundRect(ctx, x + offset, y + offset, w, h, r);
+    ctx.fill();
+  }
+  ctx.fillStyle = fill;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
+
 export function exportRecapPng(state) {
   const recap = computeRecapMetrics(state);
   const W = 1080;
@@ -32,55 +47,64 @@ export function exportRecapPng(state) {
   c.height = H;
   const ctx = c.getContext('2d');
 
-  // Sunlit background gradient
-  const grad = ctx.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, '#FDF8F3');
-  grad.addColorStop(0.5, '#FFF8E8');
-  grad.addColorStop(1, '#EAF6F4');
-  ctx.fillStyle = grad;
+  // Soft sage-mint Risograph paper background
+  ctx.fillStyle = '#F7FAF5';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle decorative border
-  ctx.strokeStyle = '#EADFD4';
+  // Outer Risograph frame with top gradient header band
+  ctx.save();
+  roundRect(ctx, 40, 40, W - 80, H - 80, 32);
+  ctx.clip();
+
+  const headerGrad = ctx.createLinearGradient(40, 40, W - 40, 380);
+  headerGrad.addColorStop(0, '#FDE8EA');
+  headerGrad.addColorStop(0.52, '#FFF2CC');
+  headerGrad.addColorStop(1, '#E6F0FF');
+  ctx.fillStyle = headerGrad;
+  ctx.fillRect(40, 40, W - 80, 340);
+
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(40, 380);
+  ctx.lineTo(W - 40, 380);
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp 4px solid #16261E outer frame
+  ctx.strokeStyle = INK;
   ctx.lineWidth = 4;
-  roundRect(ctx, 40, 40, W - 80, H - 80, 42);
+  roundRect(ctx, 40, 40, W - 80, H - 80, 32);
   ctx.stroke();
 
-  // Eyebrow pill
-  ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, 84, 88, 390, 48, 24);
-  ctx.fill();
-  ctx.fillStyle = '#C0422A';
-  ctx.font = `bold 21px ${FONT_SANS}`;
-  ctx.fillText('FITNESS 4 FUN · 5-DAY RECAP', 112, 120, 340);
+  // Eyebrow zine sticker pill
+  drawRisoCard(ctx, 84, 86, 404, 48, 12, '#FFFFFF', 4, 2.5);
+  ctx.fillStyle = '#B01E2B';
+  ctx.font = `800 21px ${FONT_SANS}`;
+  ctx.fillText('FITNESS 4 FUN · 5-DAY RECAP', 110, 118, 356);
 
   // Title (with maxWidth to prevent right-edge clipping)
   const cardTitle = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
-  ctx.fillStyle = '#2C2520';
+  ctx.fillStyle = INK;
   ctx.font = cardTitle.length > 26
     ? `bold 42px ${FONT_DISPLAY}`
     : `bold 54px ${FONT_DISPLAY}`;
-  ctx.fillText(cardTitle, 84, 210, W - 168);
+  ctx.fillText(cardTitle, 84, 208, W - 168);
 
   // Subtitle names
-  ctx.fillStyle = '#6E6259';
-  ctx.font = `600 27px ${FONT_SANS}`;
-  ctx.fillText(formatParticipantNamesList(state.participants), 84, 256, W - 168);
+  ctx.fillStyle = '#283C32';
+  ctx.font = `700 27px ${FONT_SANS}`;
+  ctx.fillText(formatParticipantNamesList(state.participants), 84, 254, W - 168);
 
-  // Hero stat card
-  ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, 84, 294, W - 168, 210, 32);
-  ctx.fill();
-  ctx.strokeStyle = '#EADFD4';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Hero stat card (6px offset Risograph shadow)
+  drawRisoCard(ctx, 84, 294, W - 168, 210, 26, '#FFFFFF', 6, 3);
 
-  ctx.fillStyle = '#2C2520';
+  ctx.fillStyle = INK;
   ctx.font = `800 80px ${FONT_SANS}`;
   ctx.fillText(recap.combinedReps.toLocaleString(), 124, 398, 450);
 
-  ctx.fillStyle = '#6E6259';
-  ctx.font = `700 24px ${FONT_SANS}`;
+  ctx.fillStyle = '#4C6055';
+  ctx.font = `800 23px ${FONT_SANS}`;
   ctx.fillText(
     recap.configuredCount === 1 ? 'TOTAL REPS COMPLETED' : 'TOTAL REPS TOGETHER',
     124,
@@ -88,18 +112,16 @@ export function exportRecapPng(state) {
     450
   );
 
-  // Right-side widened centered pills inside Hero Card
-  const pillX = 604;
+  // Right-side Risograph status pills inside Hero Card
+  const pillX = 602;
   const pillW = 352;
   const pillCenterX = pillX + pillW / 2;
 
-  ctx.fillStyle = '#E8F5EC';
-  roundRect(ctx, pillX, 334, pillW, 56, 28);
-  ctx.fill();
-  ctx.fillStyle = '#287542';
-  ctx.font = `bold 24px ${FONT_SANS}`;
+  drawRisoCard(ctx, pillX, 332, pillW, 56, 14, '#E3F6E8', 4, 2.5);
+  ctx.fillStyle = '#1D6B33';
+  ctx.font = `800 24px ${FONT_SANS}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`${recap.combinedPct}% of 5-Day Goal`, pillCenterX, 370, 320);
+  ctx.fillText(`${recap.combinedPct}% of 5-Day Goal`, pillCenterX, 368, 320);
 
   const isSolo = recap.configuredCount === 1;
   const soloDays = isSolo
@@ -109,12 +131,10 @@ export function exportRecapPng(state) {
     ? `★ ${soloDays} / 5 Full Days`
     : `★ ${recap.teamSyncDays} / 5 Team Sync Days`;
 
-  ctx.fillStyle = '#FFF5DA';
-  roundRect(ctx, pillX, 406, pillW, 56, 28);
-  ctx.fill();
-  ctx.fillStyle = '#8A5C00';
-  ctx.font = `bold 24px ${FONT_SANS}`;
-  ctx.fillText(secondPillText, pillCenterX, 442, 320);
+  drawRisoCard(ctx, pillX, 404, pillW, 56, 14, '#FFB703', 4, 2.5);
+  ctx.fillStyle = INK;
+  ctx.font = `800 24px ${FONT_SANS}`;
+  ctx.fillText(secondPillText, pillCenterX, 440, 320);
   ctx.textAlign = 'left';
 
   // Filter active/non-zero movements (fallback to all 3 if completely empty)
@@ -125,7 +145,7 @@ export function exportRecapPng(state) {
   if (shownExercises.length === 0) shownExercises = EXERCISES;
 
   // Exercise breakdown header + compact participant color legend (never colliding with header)
-  ctx.fillStyle = '#2C2520';
+  ctx.fillStyle = INK;
   ctx.font = `bold 30px ${FONT_DISPLAY}`;
   ctx.fillText('Movement Breakdown', 84, 574);
 
@@ -139,12 +159,15 @@ export function exportRecapPng(state) {
     const textW = ctx.measureText(label).width;
     const itemLeft = legendX - textW - 22;
     if (itemLeft < 420) break;
-    ctx.fillStyle = '#4F453E';
+    ctx.fillStyle = INK;
     ctx.fillText(label, legendX, 572);
     ctx.fillStyle = getParticipantPalette(p).color;
     ctx.beginPath();
     ctx.arc(legendX - textW - 12, 566, 6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
     legendX = itemLeft - 14;
   }
   ctx.textAlign = 'left';
@@ -152,14 +175,9 @@ export function exportRecapPng(state) {
   const breakdownStep = 104;
   shownExercises.forEach((ex, i) => {
     const y = 604 + i * breakdownStep;
-    ctx.fillStyle = '#FFFFFF';
-    roundRect(ctx, 84, y, W - 168, 86, 22);
-    ctx.fill();
-    ctx.strokeStyle = '#EADFD4';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    drawRisoCard(ctx, 84, y, W - 168, 86, 18, '#FFFFFF', 6, 3);
 
-    ctx.fillStyle = '#2C2520';
+    ctx.fillStyle = INK;
     ctx.font = `800 25px ${FONT_SANS}`;
     ctx.fillText(ex.label, 118, y + 37);
 
@@ -172,8 +190,8 @@ export function exportRecapPng(state) {
     const barX = 118;
     const barY = y + 53;
     const barW = W - 236;
-    const barH = 15;
-    ctx.fillStyle = '#F0E6DC';
+    const barH = 16;
+    ctx.fillStyle = '#EFF5EC';
     roundRect(ctx, barX, barY, barW, barH, 8);
     ctx.fill();
 
@@ -193,18 +211,22 @@ export function exportRecapPng(state) {
       });
       ctx.restore();
     }
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    roundRect(ctx, barX, barY, barW, barH, 8);
+    ctx.stroke();
   });
 
   // Compact stamp summary section (dynamically positioned with safe footer clearance)
   const stampsY = 604 + shownExercises.length * breakdownStep + 34;
-  ctx.fillStyle = '#2C2520';
+  ctx.fillStyle = INK;
   ctx.font = `bold 30px ${FONT_DISPLAY}`;
   ctx.fillText('Consistency Stamps (Days 1–5)', 84, stampsY);
 
   const extraCount = Math.max(0, state.participants.length - 4);
   if (extraCount > 0) {
-    ctx.fillStyle = '#6E6259';
-    ctx.font = `600 20px ${FONT_SANS}`;
+    ctx.fillStyle = '#4C6055';
+    ctx.font = `700 20px ${FONT_SANS}`;
     ctx.textAlign = 'right';
     ctx.fillText(`+${extraCount} more in app`, W - 84, stampsY);
     ctx.textAlign = 'left';
@@ -224,19 +246,17 @@ export function exportRecapPng(state) {
     const y = stampsY + 24 + row * (cardH + rowGap);
     const pal = getParticipantPalette(p);
 
-    ctx.fillStyle = '#FFFFFF';
-    roundRect(ctx, x, y, cardW, cardH, 22);
-    ctx.fill();
-    ctx.strokeStyle = pal.border;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    drawRisoCard(ctx, x, y, cardW, cardH, 18, '#FFFFFF', 6, 3);
 
     ctx.fillStyle = pal.color;
     ctx.beginPath();
     ctx.arc(x + 30, y + 30, 10, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-    ctx.fillStyle = '#2C2520';
+    ctx.fillStyle = INK;
     ctx.font = `800 21px ${FONT_SANS}`;
     ctx.fillText(p.name, x + 50, y + 37, cardW - 66);
 
@@ -251,10 +271,10 @@ export function exportRecapPng(state) {
 
     shownExercises.forEach((ex, rIdx) => {
       const ry = gridTop + rIdx * rowStep;
-      ctx.fillStyle = '#6E6259';
+      ctx.fillStyle = '#283C32';
       ctx.font = displayParticipants.length > 2
-        ? `600 14px ${FONT_SANS}`
-        : `600 17px ${FONT_SANS}`;
+        ? `700 14px ${FONT_SANS}`
+        : `700 17px ${FONT_SANS}`;
       ctx.fillText(ex.shortLabel || ex.label.slice(0, 5), x + 20, ry + ch / 2 + 5, 58);
 
       for (let d = 1; d <= 5; d += 1) {
@@ -262,21 +282,26 @@ export function exportRecapPng(state) {
         const cx = x + labelOffset + (d - 1) * (cellW + cellGap);
         let glyph = '';
         let glyphColor = '#FFFFFF';
+        let strokeCell = INK;
         if (prog.completed && prog.bonus > 0) {
-          ctx.fillStyle = '#F4B942';
+          ctx.fillStyle = '#FFB703';
           glyph = '★';
-          glyphColor = '#6E4B00';
+          glyphColor = INK;
         } else if (prog.completed) {
-          ctx.fillStyle = '#3DA35D';
+          ctx.fillStyle = '#2B9348';
           glyph = '✓';
           glyphColor = '#FFFFFF';
         } else if (prog.count > 0) {
           ctx.fillStyle = pal.soft;
         } else {
-          ctx.fillStyle = '#F0E6DC';
+          ctx.fillStyle = '#EFF5EC';
+          strokeCell = '#C8D8C8';
         }
         roundRect(ctx, cx, ry, cellW, ch, 6);
         ctx.fill();
+        ctx.strokeStyle = strokeCell;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
         if (glyph && ch >= 18) {
           ctx.fillStyle = glyphColor;
@@ -304,8 +329,8 @@ export function exportRecapPng(state) {
     ? footerParts.join('  ·  ')
     : `${cardTitle}  ·  Fitness 4 Fun`;
 
-  ctx.fillStyle = '#6E6259';
-  ctx.font = `600 22px ${FONT_SANS}`;
+  ctx.fillStyle = '#283C32';
+  ctx.font = `700 22px ${FONT_SANS}`;
   ctx.textAlign = 'center';
   ctx.fillText(footerText, W / 2, H - 66, W - 140);
 

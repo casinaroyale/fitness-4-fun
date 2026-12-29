@@ -1,3 +1,4 @@
+import { APP_CONFIG } from './config.js';
 import {
   EXERCISES,
   addParticipant,
@@ -84,14 +85,17 @@ const dom = {
 const envConfig = loadEnvConfig();
 setSoundEnabled(envConfig.soundEnabled);
 
-// Parse optional ?sheet=, ?clientId=, and localhost-only ?mockSheetsApi= params
+// Parse optional ?sheet=, ?clientId=, and localhost-only ?mockSheetsApi= params.
+// If APP_CONFIG.defaultProdSheetId is pre-configured, ignore ?sheet= URL overrides
+// so only the Hidden Admin Console can override the backing sheet.
 const urlParams = parseUrlParams();
+const hasDefaultProdSheet = isValidSheetId(extractSpreadsheetId(APP_CONFIG.defaultProdSheetId || ''));
 let configChanged = false;
-if (urlParams.sheetId) {
+if (!hasDefaultProdSheet && urlParams.sheetId) {
   envConfig.prodSheetId = urlParams.sheetId;
   configChanged = true;
 }
-if (urlParams.clientId) {
+if (urlParams.clientId && !APP_CONFIG.googleClientId) {
   envConfig.googleClientId = urlParams.clientId;
   configChanged = true;
 }
@@ -287,6 +291,7 @@ function renderAdmin() {
     onCreateTestSheet: handleCreateTestSheet,
     onSwitchToTest: handleSwitchToTest,
     onReturnToProd: handleReturnToProd,
+    onUpdateProdSheetId: handleUpdateProdSheetId,
     onUpdateTestSheetId: handleUpdateTestSheetId,
     onRunRoundTrip: handleRunRoundTrip,
     onSeedFreshDay1: handleSeedFreshDay1,
@@ -429,7 +434,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     celebrationBanner = {
       tier: 3,
       title: `Team Sync Day ${day}! ★`,
-      subtitle: `Every configured teammate hit all 3 daily targets on Day ${day}!`
+      subtitle: `Every configured teammate hit all their daily targets on Day ${day}!`
     };
   } else if (!prevPartnerDone && nextPartnerDone) {
     setGlow(cardGlowKey);
@@ -438,7 +443,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
     celebrationBanner = {
       tier: 2,
       title: `${pName} swept Day ${day}!`,
-      subtitle: `All 3 targets completed for Day ${day}. Keep that warm momentum going!`
+      subtitle: `All daily targets completed for Day ${day}. Keep that warm momentum going!`
     };
   } else if (!prevExDone && nextProg.completed) {
     setGlow(cardGlowKey);
@@ -601,6 +606,9 @@ async function handleSignIn({
         state = remoteState;
         saveEnvState(envConfig.env, state);
         ensureValidMobileParticipant();
+        if (currentTab === 'setup' && hasAnyConfiguredParticipant(state)) {
+          currentTab = 'tracker';
+        }
         showToast('Signed in & synced!', 'success');
       } catch (err) {
         showToast(`Signed in, but sheet sync failed: ${err.message}`, 'error');
@@ -840,6 +848,19 @@ function handleReturnToProd() {
   showToast('Returned to Final Sheet environment.');
 }
 
+function handleUpdateProdSheetId(rawProdId) {
+  envConfig.prodSheetId = extractSpreadsheetId(rawProdId || '');
+  saveEnvConfig(envConfig);
+  refreshIdleSyncPill();
+  updateHeaderAndRibbon();
+  showToast(
+    envConfig.prodSheetId ? 'Final Sheet ID saved.' : 'Final Sheet ID cleared.',
+    'success'
+  );
+  renderActiveView();
+  renderAdmin();
+}
+
 function handleUpdateTestSheetId(rawTestId) {
   envConfig.testSheetId = extractSpreadsheetId(rawTestId || '');
   saveEnvConfig(envConfig);
@@ -945,7 +966,7 @@ function handlePreviewTier(tier) {
     celebrationBanner = {
       tier: 2,
       title: 'Preview · Tier 2 Daily Sweep!',
-      subtitle: 'Warm falling confetti + arpeggio flourish for hitting all 3 moves.'
+      subtitle: 'Warm falling confetti + arpeggio flourish for hitting all daily moves.'
     };
   } else if (tier === 3) {
     celebrateTeamSync();
@@ -1034,9 +1055,10 @@ document.addEventListener('keydown', e => {
 refreshIdleSyncPill();
 renderActiveView();
 
-// Auto-sync from Final Sheet when connected via ?sheet=... param and already signed in
-if (urlParams.sheetId && envConfig.env === 'prod' && isSignedIn()) {
-  fetchStateFromSheet(urlParams.sheetId, 'prod')
+// Auto-sync from Final Sheet when already signed in on load
+const initialProdSheetId = envConfig.env === 'prod' ? envConfig.prodSheetId : '';
+if (isValidSheetId(initialProdSheetId) && isSignedIn()) {
+  fetchStateFromSheet(initialProdSheetId, 'prod')
     .then(({ state: remoteState }) => {
       if (envConfig.env !== 'prod') return;
       state = remoteState;
@@ -1044,9 +1066,9 @@ if (urlParams.sheetId && envConfig.env === 'prod' && isSignedIn()) {
       currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
       ensureValidMobileParticipant();
       renderActiveView();
-      showToast('Connected to shared Sheet!', 'success');
+      showToast('Synced with Google Sheet!', 'success');
     })
     .catch(err => {
-      showToast(`Could not load shared Sheet: ${err.message}`, 'error');
+      showToast(`Could not load Google Sheet: ${err.message}`, 'error');
     });
 }

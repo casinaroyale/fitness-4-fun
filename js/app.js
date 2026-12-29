@@ -73,7 +73,6 @@ import { renderSetupView } from './views/setupView.js';
 import { renderAdminModal, updateAdminSyncTable } from './views/adminModal.js';
 
 const dom = {
-  brandHeart: document.getElementById('brand-heart'),
   headerTitle: document.getElementById('header-title'),
   headerSubtitle: document.getElementById('header-subtitle'),
   headerControls: document.getElementById('header-controls'),
@@ -137,7 +136,7 @@ let savingSetup = false;
 let provisioning = false;
 let roundTripRunning = false;
 let roundTripResult = null;
-let heartClicks = [];
+let subtitleClicks = [];
 let lastFocusedBeforeAdmin = null;
 
 const isAdminLocked = () => Boolean(adminBusy || roundTripRunning || provisioning);
@@ -1214,7 +1213,7 @@ function handleClearLogs(sheetLabel) {
 
 function handlePreviewTier(tier) {
   if (tier === 1) {
-    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#EF6348');
+    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#E63946');
     playTargetHit();
     showToast('Preview · Tier 1 Target Hit!', 'success');
   } else if (tier === 2) {
@@ -1289,13 +1288,13 @@ dom.soundToggle?.addEventListener('click', () => {
   showToast(envConfig.soundEnabled ? 'Sound effects on' : 'Sound effects muted');
 });
 
-// Hidden Admin Trigger 1: 5 rapid clicks on #brand-heart within 2.5 seconds
-dom.brandHeart?.addEventListener('click', () => {
+// Hidden Admin Trigger 1: 5 rapid clicks on #header-subtitle within 2.5 seconds
+dom.headerSubtitle?.addEventListener('click', () => {
   const now = Date.now();
-  heartClicks = heartClicks.filter(ts => now - ts <= 2500);
-  heartClicks.push(now);
-  if (heartClicks.length >= 5) {
-    heartClicks = [];
+  subtitleClicks = subtitleClicks.filter(ts => now - ts <= 2500);
+  subtitleClicks.push(now);
+  if (subtitleClicks.length >= 5) {
+    subtitleClicks = [];
     openAdmin();
   }
 });

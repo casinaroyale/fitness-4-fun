@@ -106,7 +106,7 @@ export function renderAdminModal(container, ctx) {
   let resultHtml = '';
   if (roundTripRunning) {
     resultHtml = `
-      <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:1px solid var(--gold);">
+      <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:2px solid var(--ink);">
         Running live round-trip test against ${escapeHtml(activeSheetLabel)}…
       </div>
     `;
@@ -143,7 +143,7 @@ export function renderAdminModal(container, ctx) {
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div class="admin-section-title">Google Sheet &amp; Auth</div>
             ${mockMode ? `
-              <span class="admin-env-badge admin-env-custom" style="font-size:11px;">Local Mock Sheets API</span>
+              <span class="admin-env-badge admin-env-custom" style="font-size:12px;">Local Mock Sheets API</span>
             ` : ''}
           </div>
 
@@ -234,7 +234,7 @@ export function renderAdminModal(container, ctx) {
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div class="admin-section-title">Safe Diagnostics &amp; Previews</div>
             ${!signedIn ? `
-              <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--gold);">
+              <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);">
                 Sign in with Google to run Sheet tools
               </span>
             ` : ''}
@@ -273,7 +273,7 @@ export function renderAdminModal(container, ctx) {
               <span style="font-size:12px;font-weight:700;color:var(--danger);">Updating Sheet…</span>
             ` : ''}
           </div>
-          <p class="section-sub" style="margin:0;color:#7A3329;">
+          <p class="section-sub" style="margin:0;color:var(--ink-soft);">
             These actions overwrite <strong>${escapeHtml(activeSheetLabel)}</strong> for everyone sharing it. Each action asks for confirmation first.
           </p>
 
@@ -282,7 +282,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-fresh"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:#F4C9C1;"
+              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Fresh Day 1 (0 reps)
@@ -293,7 +293,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-neargoal"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:#F4C9C1;"
+              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Near-Goal Day 3
@@ -304,7 +304,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-full5"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:#F4C9C1;"
+              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Full 5-Day Completion
@@ -315,7 +315,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-clear"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:#E7A297;color:var(--danger);"
+              style="border-color:var(--ink);color:var(--danger);"
               ${sheetToolsDisabledAttr}
             >
               Clear All Logs

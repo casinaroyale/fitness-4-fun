@@ -1,51 +1,53 @@
 :root {
-  /* Warm Sunlit Palette */
-  --bg: #FDF8F3;
+  /* Option E · Custom Risograph Surfaces */
+  --bg: #F7FAF5;
   --surface: #FFFFFF;
-  --surface-soft: #F6EDE4;
-  --surface-tint: #FBF3EB;
-  --border: #EADFD4;
-  --border-strong: #D9C8B8;
+  --surface-soft: #FFF2CC;
+  --surface-tint: #EFF5EC;
+  --border: #16261E;
+  --border-strong: #16261E;
+  --border-subtle: #D8E4D8;
 
   /* Ink */
-  --ink: #2C2520;
-  --ink-soft: #4F453E;
-  --muted: #6E6259;
-  --muted-light: #75685E;
+  --ink: #16261E;
+  --ink-soft: #283C32;
+  --muted: #4C6055;
+  --muted-light: #4C6055;
 
   /* Exercise Accents */
-  --pushups: #EF6348;
-  --pushups-soft: #FDECE7;
-  --pullups: #2A9D8F;
-  --pullups-dark: #1D7469;
-  --pullups-soft: #E5F5F2;
-  --squats: #E59F24;
-  --squats-dark: #8C5B05;
-  --squats-soft: #FDF4E1;
+  --pushups: #E63946;
+  --pushups-dark: #B01E2B;
+  --pushups-soft: #FDE8EA;
+  --pullups: #3A86FF;
+  --pullups-dark: #1456C2;
+  --pullups-soft: #E6F0FF;
+  --squats: #FFB703;
+  --squats-dark: #7D5600;
+  --squats-soft: #FFF2CC;
 
   /* Milestone & Status */
-  --complete: #3DA35D;
-  --complete-dark: #287542;
-  --complete-soft: #E8F5EC;
-  --gold: #F4B942;
-  --gold-dark: #8A5C00;
-  --gold-soft: #FFF5DA;
-  --danger: #B53D2C;
-  --danger-soft: #FDECE9;
+  --complete: #2B9348;
+  --complete-dark: #1D6B33;
+  --complete-soft: #E3F6E8;
+  --gold: #FFB703;
+  --gold-dark: #7D5600;
+  --gold-soft: #FFF2CC;
+  --danger: #B91C1C;
+  --danger-soft: #FEE2E2;
 
   /* Typography */
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
 
-  /* Radii */
-  --radius-sm: 12px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-xl: 28px;
+  /* Risograph Geometry */
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 18px;
   --radius-pill: 999px;
 
-  /* Shadows */
-  --shadow-sm: 0 2px 8px rgba(44, 37, 32, 0.045);
-  --shadow-md: 0 6px 22px rgba(44, 37, 32, 0.065);
-  --shadow-lg: 0 18px 48px rgba(44, 37, 32, 0.16);
+  /* Hard Offset Risograph Shadows */
+  --shadow-sm: 2px 2px 0 #16261E;
+  --shadow-md: 3px 3px 0 #16261E;
+  --shadow-lg: 4px 4px 0 #16261E;
 }

@@ -49,6 +49,7 @@ export function renderAdminModal(container, ctx) {
     envConfig,
     defaultSheetId,
     provisioning,
+    adminBusy = false,
     roundTripResult,
     roundTripRunning,
     syncLog,
@@ -72,6 +73,10 @@ export function renderAdminModal(container, ctx) {
     return;
   }
 
+  // Preserve scroll position across re-renders (e.g., round-trip results)
+  const prevDialog = container.querySelector('.admin-dialog');
+  const prevScrollTop = prevDialog ? prevDialog.scrollTop : 0;
+
   const signedIn = isSignedIn();
   const mockMode = isMockSheetsMode();
   const activeId = extractSpreadsheetId(envConfig.sheetId || '');
@@ -81,11 +86,12 @@ export function renderAdminModal(container, ctx) {
   const isCustomSheet = Boolean(
     envConfig.sheetOverride && activeId && normalizedDefaultId && activeId !== normalizedDefaultId
   );
+  const activeSheetLabel = isCustomSheet ? 'Custom Sheet' : 'Default Sheet';
   const showResetDefault = Boolean(
     normalizedDefaultId && (envConfig.sheetOverride || activeId !== normalizedDefaultId)
   );
-  const provisionDisabledAttr = (signedIn && !provisioning) ? '' : 'disabled';
-  const sheetToolsDisabled = !(signedIn && hasSheet);
+  const provisionDisabledAttr = (signedIn && !provisioning && !adminBusy) ? '' : 'disabled';
+  const sheetToolsDisabled = !(signedIn && hasSheet) || adminBusy || roundTripRunning;
   const sheetToolsDisabledAttr = sheetToolsDisabled ? 'disabled' : '';
 
   let badgeHtml = '';
@@ -99,7 +105,7 @@ export function renderAdminModal(container, ctx) {
   if (roundTripRunning) {
     resultHtml = `
       <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:1px solid var(--gold);">
-        Running live round-trip test against the active Google Sheet…
+        Running live round-trip test against ${escapeHtml(activeSheetLabel)}…
       </div>
     `;
   } else if (roundTripResult) {
@@ -164,8 +170,8 @@ export function renderAdminModal(container, ctx) {
                 Signed in &#10003; (Sign out)
               </button>
             ` : `
-              <button id="admin-signin-btn" type="button" class="btn btn-primary btn-sm tap-spring">
-                Sign in with Google
+              <button id="admin-signin-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${provisioning ? 'disabled' : ''}>
+                ${provisioning ? 'Signing in…' : 'Sign in with Google'}
               </button>
             `}
             ${!signedIn ? `
@@ -199,7 +205,7 @@ export function renderAdminModal(container, ctx) {
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button id="admin-save-sheet-id-btn" type="button" class="btn btn-primary btn-sm tap-spring">
+            <button id="admin-save-sheet-id-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${adminBusy ? 'disabled' : ''}>
               Use This Sheet
             </button>
             <button
@@ -211,7 +217,7 @@ export function renderAdminModal(container, ctx) {
               ${provisioning ? 'Creating Sheet…' : '+ Create New Sheet'}
             </button>
             ${showResetDefault ? `
-              <button id="admin-reset-default-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+              <button id="admin-reset-default-btn" type="button" class="btn btn-soft btn-sm tap-spring" ${adminBusy ? 'disabled' : ''}>
                 Reset to Default
               </button>
             ` : ''}
@@ -224,32 +230,57 @@ export function renderAdminModal(container, ctx) {
 
         <section class="admin-section">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <div class="admin-section-title">Diagnostics &amp; Quick Tools</div>
+            <div class="admin-section-title">Safe Diagnostics &amp; Previews</div>
             ${!signedIn ? `
               <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--gold);">
                 Sign in with Google to run Sheet tools
               </span>
             ` : ''}
           </div>
-          <p class="section-sub" style="margin:0;">
-            Write tools update the currently active Google Sheet.
-          </p>
 
           <div class="admin-actions-grid">
             <button
               id="admin-act-roundtrip"
               type="button"
               class="admin-action-card primary-action tap-spring"
-              ${sheetToolsDisabled || roundTripRunning ? 'disabled' : ''}
+              ${sheetToolsDisabledAttr}
             >
               Run Live Round-Trip Test
-              <span>Write sentinel via Sheets v4, verify read-back, restore snapshot</span>
+              <span>Snapshots live Sheet first, writes sentinel, verifies read-back &amp; restores</span>
             </button>
 
+            <div class="admin-action-card" style="cursor:default;">
+              Preview Celebration Tiers
+              <span>Fire real confetti, Web Audio chime &amp; banner (no Sheet changes)</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="1">Tier 1</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="2">Tier 2</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="3">Tier 3</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="4">Tier 4</button>
+              </div>
+            </div>
+          </div>
+
+          ${resultHtml}
+        </section>
+
+        <section class="admin-section admin-section-danger">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <div class="admin-section-title" style="color:var(--danger);">Danger Zone &middot; Overwrites ${escapeHtml(activeSheetLabel)}</div>
+            ${adminBusy ? `
+              <span style="font-size:12px;font-weight:700;color:var(--danger);">Updating Sheet…</span>
+            ` : ''}
+          </div>
+          <p class="section-sub" style="margin:0;color:#7A3329;">
+            These actions overwrite <strong>${escapeHtml(activeSheetLabel)}</strong> for everyone sharing it. Each action asks for confirmation first.
+          </p>
+
+          <div class="admin-actions-grid">
             <button
               id="admin-act-fresh"
               type="button"
               class="admin-action-card tap-spring"
+              style="border-color:#F4C9C1;"
               ${sheetToolsDisabledAttr}
             >
               Seed Fresh Day 1 (0 reps)
@@ -260,6 +291,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-neargoal"
               type="button"
               class="admin-action-card tap-spring"
+              style="border-color:#F4C9C1;"
               ${sheetToolsDisabledAttr}
             >
               Seed Near-Goal Day 3
@@ -270,36 +302,24 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-full5"
               type="button"
               class="admin-action-card tap-spring"
+              style="border-color:#F4C9C1;"
               ${sheetToolsDisabledAttr}
             >
               Seed Full 5-Day Completion
               <span>Populates all 5 days &amp; opens 5-Day Recap</span>
             </button>
 
-            <div class="admin-action-card" style="cursor:default;">
-              Preview Celebration Tiers
-              <span>Fire real confetti, Web Audio chime &amp; banner</span>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="1">Tier 1</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="2">Tier 2</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="3">Tier 3</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="4">Tier 4</button>
-              </div>
-            </div>
-
             <button
               id="admin-act-clear"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:#F4C9C1;color:var(--danger);"
+              style="border-color:#E7A297;color:var(--danger);"
               ${sheetToolsDisabledAttr}
             >
               Clear All Logs
-              <span>Clears Days 1–5 logs &amp; start date back to 0 on active Sheet</span>
+              <span>Clears Days 1–5 logs &amp; start date back to 0</span>
             </button>
           </div>
-
-          ${resultHtml}
         </section>
 
         <section class="admin-section">
@@ -324,6 +344,11 @@ export function renderAdminModal(container, ctx) {
     </div>
   `;
 
+  const nextDialog = container.querySelector('.admin-dialog');
+  if (nextDialog && prevScrollTop > 0) {
+    nextDialog.scrollTop = prevScrollTop;
+  }
+
   const backdrop = container.querySelector('#admin-backdrop');
   const clientIdInput = container.querySelector('#admin-client-id-input');
   const sheetIdInput = container.querySelector('#admin-sheet-id-input');
@@ -335,19 +360,16 @@ export function renderAdminModal(container, ctx) {
 
   container.querySelector('#admin-close-btn')?.addEventListener('click', onClose);
 
-  const commitClientId = (silent = false) => {
-    const val = (clientIdInput?.value || '').trim();
-    onSaveClientId(val, { silent });
-  };
-
   container.querySelector('#admin-save-client-id-btn')?.addEventListener('click', () => {
-    commitClientId(false);
+    const val = (clientIdInput?.value || '').trim();
+    onSaveClientId(val, { silent: false, rerender: true });
   });
 
+  // Do NOT rerender on blur, otherwise clicking "Save Client ID" / "Sign in" gets swallowed
   clientIdInput?.addEventListener('blur', () => {
     const val = (clientIdInput.value || '').trim();
     if (val !== (envConfig.googleClientId || '')) {
-      commitClientId(true);
+      onSaveClientId(val, { silent: true, rerender: false });
     }
   });
 
@@ -387,10 +409,10 @@ export function renderAdminModal(container, ctx) {
     onRunRoundTrip();
   });
 
-  container.querySelector('#admin-act-fresh')?.addEventListener('click', onSeedFreshDay1);
-  container.querySelector('#admin-act-neargoal')?.addEventListener('click', onSeedNearGoalDay3);
-  container.querySelector('#admin-act-full5')?.addEventListener('click', onSeedFull5Day);
-  container.querySelector('#admin-act-clear')?.addEventListener('click', onClearLogs);
+  container.querySelector('#admin-act-fresh')?.addEventListener('click', () => onSeedFreshDay1(activeSheetLabel));
+  container.querySelector('#admin-act-neargoal')?.addEventListener('click', () => onSeedNearGoalDay3(activeSheetLabel));
+  container.querySelector('#admin-act-full5')?.addEventListener('click', () => onSeedFull5Day(activeSheetLabel));
+  container.querySelector('#admin-act-clear')?.addEventListener('click', () => onClearLogs(activeSheetLabel));
 
   container.querySelectorAll('[data-preview-tier]').forEach(btn => {
     btn.addEventListener('click', () => {

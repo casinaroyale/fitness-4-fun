@@ -15,7 +15,7 @@ import {
   isValidSheetId
 } from '../sheetsSync.js';
 
-const LIGHT_AVATAR_COLORS = new Set(['#E09F00', '#FFB703', '#F77F00', '#E6B800', '#FFD60A']);
+const LIGHT_AVATAR_COLORS = new Set(['#F2B538', '#E09619', '#D98E14']);
 
 function parseTargetInput(raw, badInput = false) {
   if (badInput) {
@@ -178,7 +178,7 @@ export function renderSetupView(container, ctx) {
         <article
           class="setup-participant-card"
           data-participant-card="${escapeHtml(p.id)}"
-          style="background:${pal.soft};border-color:${pal.border || 'var(--ink)'};"
+          style="background:${pal.soft};border-color:${pal.border || 'var(--border)'};"
         >
           <div class="participant-header">
             <div class="participant-identity" style="flex:1;min-width:0;">
@@ -254,7 +254,7 @@ export function renderSetupView(container, ctx) {
               id="new-participant-name"
               type="text"
               class="text-input"
-              style="background:#FFFFFF;"
+              style="background:var(--surface);"
               maxlength="32"
               placeholder="Friend's name"
             />

@@ -1,11 +1,11 @@
 :root {
-  /* Option B · Tactile Ceramic Surfaces */
+  /* 2-Color Tactile Ceramic Surfaces */
   --bg: #F3F1EC;
   --surface: #FCFBF9;
-  --surface-soft: #E9E5DC;
-  --surface-tint: #F6F4EF;
+  --surface-soft: #EFECE5;
+  --surface-tint: #F6F3ED;
   --border: #DDD7CC;
-  --border-card: #E5DFD4;
+  --border-card: #DDD7CC;
   --border-strong: #CBC3B5;
   --border-subtle: #E6E1D8;
 
@@ -15,34 +15,38 @@
   --muted: #645F57;
   --muted-light: #645F57;
 
-  /* Tactile Ceramic UI Accents (People & Controls) */
-  --terracotta: #E85D3F;
-  --terracotta-dark: #A8341C;
-  --terracotta-soft: #FCE8E2;
-  --teal: #1F8A70;
-  --teal-dark: #146350;
-  --teal-soft: #E2F3EE;
+  /* Signature Color 1: People ONLY (Warm Terracotta) */
+  --terracotta: #C94A2B;
+  --terracotta-dark: #A6351A;
+  --terracotta-soft: #FDF0EB;
+  --teal: #22201D;
+  --teal-dark: #0F0E0C;
+  --teal-soft: #EFECE5;
 
-  /* Separated Exercise Movement Accents */
-  --pushups: #3B76B8;
-  --pushups-dark: #235287;
-  --pushups-soft: #E7F0FA;
-  --pullups: #8B63B0;
-  --pullups-dark: #5E3C7F;
-  --pullups-soft: #F2ECF8;
-  --squats: #D98E14;
-  --squats-dark: #855505;
-  --squats-soft: #FCF1DB;
+  /* Signature Color 2: All Exercises (Crisp Cobalt Glaze) */
+  --exercise: #356FBF;
+  --exercise-dark: #214C8A;
+  --exercise-soft: #EBF2FC;
 
-  /* Milestone & Status */
+  --pushups: #356FBF;
+  --pushups-dark: #214C8A;
+  --pushups-soft: #EBF2FC;
+  --pullups: #356FBF;
+  --pullups-dark: #214C8A;
+  --pullups-soft: #EBF2FC;
+  --squats: #356FBF;
+  --squats-dark: #214C8A;
+  --squats-soft: #EBF2FC;
+
+  /* Earned Semantic Accents (Completion & Celebration) */
   --complete: #2E9A54;
   --complete-dark: #1D6F3A;
   --complete-soft: #E4F4E9;
-  --gold: #F2B538;
-  --gold-dark: #825700;
-  --gold-soft: #FFF3D1;
-  --danger: #B53D2C;
-  --danger-soft: #FDECE9;
+  --gold: #E8AE38;
+  --gold-dark: #7D5600;
+  --gold-soft: #FDF3D7;
+  --danger: #8A2B36;
+  --danger-soft: #F9ECEE;
 
   /* Typography */
   --font-sans: ui-rounded, 'SF Pro Rounded', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;

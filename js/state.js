@@ -1,9 +1,11 @@
 import { APP_CONFIG } from './config.js';
 
+export const MAX_DAILY_REPS = 9999;
+
 export const EXERCISES = [
-  { key: 'pushups', label: 'Pushups', color: '#EF6348', soft: '#FDECE7', dark: '#C0422A', icon: '💪' },
-  { key: 'pullups', label: 'Pullups', color: '#2A9D8F', soft: '#E5F5F2', dark: '#1D7469', icon: '🙌' },
-  { key: 'squats', label: 'Squats', color: '#E59F24', soft: '#FDF4E1', dark: '#A66F0C', icon: '🔥' }
+  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#EF6348', soft: '#FDECE7', dark: '#C0422A', icon: '💪' },
+  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#2A9D8F', soft: '#E5F5F2', dark: '#1D7469', icon: '🙌' },
+  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#E59F24', soft: '#FDF4E1', dark: '#8C5B05', icon: '🔥' }
 ];
 
 export const PARTICIPANT_PALETTE = [
@@ -125,7 +127,7 @@ export function normalizeTargetValue(val) {
   if (val === '' || val === null || val === undefined) return null;
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.floor(num);
+  return Math.min(MAX_DAILY_REPS, Math.floor(num));
 }
 
 export function normalizeState(raw) {
@@ -172,9 +174,9 @@ export function normalizeState(raw) {
         const entry = dayObj[pid];
         if (entry && typeof entry === 'object') {
           logs[d][pid] = {
-            pushups: Math.max(0, Math.floor(Number(entry.pushups) || 0)),
-            pullups: Math.max(0, Math.floor(Number(entry.pullups) || 0)),
-            squats: Math.max(0, Math.floor(Number(entry.squats) || 0))
+            pushups: Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(entry.pushups) || 0))),
+            pullups: Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(entry.pullups) || 0))),
+            squats: Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(entry.squats) || 0)))
           };
         }
       });
@@ -245,7 +247,57 @@ export function removeParticipant(state, participantId) {
   const idx = state.participants.findIndex(p => p.id === participantId);
   if (idx === -1) return false;
   state.participants.splice(idx, 1);
+  for (let d = 1; d <= 5; d += 1) {
+    if (state.logs?.[d] && Object.prototype.hasOwnProperty.call(state.logs[d], participantId)) {
+      delete state.logs[d][participantId];
+    }
+  }
   return true;
+}
+
+export function getParticipantTotalReps(state, participantId) {
+  let total = 0;
+  for (let d = 1; d <= 5; d += 1) {
+    const entry = state.logs?.[d]?.[participantId];
+    if (!entry) continue;
+    total += (Number(entry.pushups) || 0) + (Number(entry.pullups) || 0) + (Number(entry.squats) || 0);
+  }
+  return Math.max(0, Math.floor(total));
+}
+
+export function getTotalLoggedReps(state) {
+  let total = 0;
+  for (let d = 1; d <= 5; d += 1) {
+    const dayObj = state.logs?.[d] || {};
+    Object.keys(dayObj).forEach(pid => {
+      const entry = dayObj[pid];
+      if (!entry) return;
+      total += (Number(entry.pushups) || 0) + (Number(entry.pullups) || 0) + (Number(entry.squats) || 0);
+    });
+  }
+  return Math.max(0, Math.floor(total));
+}
+
+export function getChallengeDayInfo(startDateStr) {
+  if (!startDateStr || typeof startDateStr !== 'string') {
+    return { exactDay: null, clampedDay: 1, todayDay: null };
+  }
+  const parts = startDateStr.trim().split('-').map(Number);
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) {
+    return { exactDay: null, clampedDay: 1, todayDay: null };
+  }
+  const startMid = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(startMid.getTime())) {
+    return { exactDay: null, clampedDay: 1, todayDay: null };
+  }
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((todayMid - startMid) / 86400000) + 1;
+  return {
+    exactDay: diff,
+    clampedDay: Math.max(1, Math.min(5, diff)),
+    todayDay: diff >= 1 && diff <= 5 ? diff : null
+  };
 }
 
 export function getActiveExercisesForParticipant(participant) {
@@ -292,7 +344,7 @@ export function setRepCount(state, day, pid, exercise, value) {
   if (!state.logs[day][pid]) {
     state.logs[day][pid] = { pushups: 0, pullups: 0, squats: 0 };
   }
-  state.logs[day][pid][exercise] = Math.max(0, Math.floor(Number(value) || 0));
+  state.logs[day][pid][exercise] = Math.min(MAX_DAILY_REPS, Math.max(0, Math.floor(Number(value) || 0)));
   return { ...state.logs[day][pid] };
 }
 

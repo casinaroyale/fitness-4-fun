@@ -249,11 +249,16 @@ function renderActiveView() {
       state,
       envConfig,
       activeSheetId: getActiveSheetId(),
+      provisioning,
       onSaveTargets: handleSaveTargets,
       onAddParticipant: handleAddParticipant,
       onRemoveParticipant: handleRemoveParticipant,
       onStartLogging: () => navigateTo('tracker'),
-      onSignIn: () => handleSignIn(),
+      onSaveClientId: handleSaveClientId,
+      onGuidedSignInAndSetup: clientIdOverride =>
+        handleSignIn({ autoProvisionIfEmpty: true, autoSyncIfLinked: true, clientIdOverride }),
+      onSignInToSync: clientIdOverride =>
+        handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: true, clientIdOverride }),
       onSignOut: handleSignOut,
       onSaveSheetId: handleSaveSheetId,
       onSyncNow: handleSyncNow,
@@ -274,7 +279,8 @@ function renderAdmin() {
     syncLog: getSyncLog(),
     onClose: closeAdmin,
     onSaveClientId: handleSaveClientId,
-    onSignIn: handleSignIn,
+    onSignIn: clientIdOverride =>
+      handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: false, clientIdOverride }),
     onSignOut: handleSignOut,
     onCreateBothSheets: handleCreateBothSheets,
     onCreateFinalSheet: handleCreateFinalSheet,
@@ -536,35 +542,81 @@ function handleRemoveParticipant(participantId, draft) {
 }
 
 // Google OAuth & Sheet Sync handlers
-function handleSaveClientId(clientId, { silent = false } = {}) {
+function handleSaveClientId(clientId, { silent = false, rerender = true } = {}) {
   envConfig.googleClientId = String(clientId || '').trim();
   saveEnvConfig(envConfig);
   if (!silent) {
     showToast('Google OAuth Client ID saved.', 'success');
   }
-  renderActiveView();
-  if (adminOpen) renderAdmin();
-}
-
-async function handleSignIn(clientIdOverride) {
-  if (clientIdOverride !== undefined) {
-    envConfig.googleClientId = String(clientIdOverride || '').trim();
-    saveEnvConfig(envConfig);
-  }
-  if (!envConfig.googleClientId && !isMockSheetsMode()) {
-    showToast('Configure a Google OAuth Client ID first (in js/config.js or Admin Console).', 'error');
-    return false;
-  }
-  try {
-    await signInWithGoogle(envConfig.googleClientId);
-    refreshIdleSyncPill();
-    showToast('Signed in with Google!', 'success');
+  if (rerender) {
     renderActiveView();
     if (adminOpen) renderAdmin();
+  }
+}
+
+async function handleSignIn({
+  autoProvisionIfEmpty = false,
+  autoSyncIfLinked = true,
+  clientIdOverride = ''
+} = {}) {
+  const trimmedOverride = String(clientIdOverride || '').trim();
+  if (trimmedOverride) {
+    envConfig.googleClientId = trimmedOverride;
+    saveEnvConfig(envConfig);
+  }
+
+  if (!isSignedIn()) {
+    if (!envConfig.googleClientId && !isMockSheetsMode()) {
+      showToast('Enter a Google OAuth Client ID first.', 'error');
+      return false;
+    }
+    try {
+      await signInWithGoogle(envConfig.googleClientId);
+    } catch (err) {
+      showToast(`Google Sign-In failed: ${err.message}`, 'error');
+      return false;
+    }
+  }
+
+  provisioning = true;
+  renderActiveView();
+  if (adminOpen) renderAdmin();
+
+  try {
+    if (autoProvisionIfEmpty && envConfig.env === 'prod' && !isValidSheetId(envConfig.prodSheetId)) {
+      const sheetTitle = `${state.challengeTitle || '5-Day Together'} — ${formatParticipantNamesList(state.participants)}`;
+      const res = await createChallengeSpreadsheet({
+        title: sheetTitle,
+        env: 'prod',
+        initialState: state
+      });
+      envConfig.prodSheetId = res.spreadsheetId;
+      saveEnvConfig(envConfig);
+      emitSyncStatus('synced', 'Synced ✓');
+      showToast('Signed in & created your Google Sheet!', 'success');
+    } else if (autoSyncIfLinked && isValidSheetId(getActiveSheetId())) {
+      const activeId = getActiveSheetId();
+      try {
+        const { state: remoteState } = await fetchStateFromSheet(activeId, envConfig.env);
+        state = remoteState;
+        saveEnvState(envConfig.env, state);
+        ensureValidMobileParticipant();
+        showToast('Signed in & synced!', 'success');
+      } catch (err) {
+        showToast(`Signed in, but sheet sync failed: ${err.message}`, 'error');
+      }
+    } else {
+      refreshIdleSyncPill();
+      showToast('Signed in with Google!', 'success');
+    }
     return true;
   } catch (err) {
-    showToast(`Google Sign-In failed: ${err.message}`, 'error');
+    showToast(`Could not set up Google Sheet: ${err.message}`, 'error');
     return false;
+  } finally {
+    provisioning = false;
+    renderActiveView();
+    if (adminOpen) renderAdmin();
   }
 }
 
@@ -576,7 +628,7 @@ function handleSignOut() {
   if (adminOpen) renderAdmin();
 }
 
-function handleSaveSheetId(rawInput) {
+function handleSaveSheetId(rawInput, { rerender = false } = {}) {
   const extracted = extractSpreadsheetId(rawInput || '');
   if (envConfig.env === 'test') {
     envConfig.testSheetId = extracted;
@@ -586,6 +638,10 @@ function handleSaveSheetId(rawInput) {
   saveEnvConfig(envConfig);
   refreshIdleSyncPill();
   updateHeaderAndRibbon();
+  if (rerender) {
+    renderActiveView();
+    if (adminOpen) renderAdmin();
+  }
 }
 
 async function handleSyncNow(rawInput) {
@@ -596,7 +652,7 @@ async function handleSyncNow(rawInput) {
   }
   handleSaveSheetId(sheetId);
   if (!isSignedIn()) {
-    const ok = await handleSignIn();
+    const ok = await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: false });
     if (!ok) return;
   }
   try {
@@ -619,7 +675,7 @@ async function handlePushLocalData(rawInput) {
   }
   handleSaveSheetId(sheetId);
   if (!isSignedIn()) {
-    const ok = await handleSignIn();
+    const ok = await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: false });
     if (!ok) return;
   }
   try {

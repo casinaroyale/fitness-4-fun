@@ -33,44 +33,6 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Test Mode Ribbon */
-.test-ribbon {
-  background: linear-gradient(90deg, #FFF0BE, #FFE69C);
-  border-bottom: 1px solid var(--gold);
-  color: #5C3D00;
-  padding: 8px 16px;
-  position: sticky;
-  top: 0;
-  z-index: 60;
-}
-
-.test-ribbon-inner {
-  max-width: 1180px;
-  margin: 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-
-.test-ribbon-text {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-}
-
-.test-ribbon-btn {
-  border: 0;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-
 /* Header */
 .app-header {
   background: rgba(255, 255, 255, 0.94);
@@ -79,10 +41,6 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 40;
-}
-
-.test-ribbon:not(.hidden) + .app-header {
-  top: 38px;
 }
 
 .app-header-inner {
@@ -1141,13 +1099,13 @@ textarea {
   font-weight: 800;
 }
 
-.admin-env-prod {
+.admin-env-default {
   background: var(--complete-soft);
   color: var(--complete-dark);
   border: 1px solid #B7DEC2;
 }
 
-.admin-env-test {
+.admin-env-custom {
   background: var(--gold-soft);
   color: var(--gold-dark);
   border: 1px solid var(--gold);
@@ -1319,10 +1277,6 @@ textarea {
 
   .recap-hero {
     padding: 18px;
-  }
-
-  .test-ribbon:not(.hidden) + .app-header {
-    top: 62px;
   }
 }
 

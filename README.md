@@ -1,6 +1,6 @@
 # Fitness 4 Fun
 
-A warm, sunlit, zero-build static web app for the **Welcome 2027 Fitness Challenge** (5-day **Pushups, Pullups & Squats**) — designed for **Rudra & Anu** (and ready for any number of participants).
+A crisp, tactile **Retro Risograph** zero-build static web app for the **Welcome 2027 Fitness Challenge** (5-day **Pushups, Pullups & Squats**) — designed for **Rudra & Anu** (and ready for any number of participants).
 
 **Live App:** [https://casinaroyale.github.io/fitness-4-fun/](https://casinaroyale.github.io/fitness-4-fun/)
 
@@ -49,7 +49,7 @@ This repo is already live at **[https://casinaroyale.github.io/fitness-4-fun/](h
 
 Normal users never see an Admin button — first-time setup and daily tracking work completely without it. Whenever you want to switch the active Google Sheet or run diagnostics, open the hidden Admin Console:
 
-- **Touch / Mouse:** Rapidly tap or click the **`♥`** heart icon in the top-left header **5 times within 2.5 seconds**.
+- **Touch / Mouse:** Rapidly tap or click the **`Fitness 4 Fun · ...`** subtitle in the top-left header **5 times within 2.5 seconds**.
 - **Keyboard:** Press **`Ctrl+Shift+A`** (Windows/Linux) or **`Cmd+Shift+A`** (macOS).
 - Press **`Esc`** to close.
 

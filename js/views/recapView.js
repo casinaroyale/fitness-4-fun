@@ -67,19 +67,19 @@ function getParticipantShortPrefixMap(participants) {
   return map;
 }
 
-const LIGHT_AVATAR_COLORS = new Set(['#E09F00', '#FFB703', '#F77F00', '#E6B800', '#FFD60A']);
+const LIGHT_AVATAR_COLORS = new Set(['#F2B538', '#E09619', '#D98E14']);
 
 function getAvatarInk(colorHex) {
-  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#16261E' : '#FFFFFF';
+  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#22201D' : '#FFFFFF';
 }
 
 function buildHeroRingSvg(pct) {
   const capped = Math.max(0, Math.min(100, pct));
   const offset = HERO_RING_C * (1 - capped / 100);
-  const stroke = pct >= 100 ? '#2B9348' : '#E63946';
+  const stroke = pct >= 100 ? '#2E9A54' : '#E85D3F';
   return `
     <svg width="126" height="126" viewBox="0 0 126 126" role="img" aria-label="${pct}% of 5-day goal completed" style="flex-shrink:0;">
-      <circle cx="63" cy="63" r="${HERO_RING_R}" fill="#FFFFFF" stroke="#DDE7DC" stroke-width="10"></circle>
+      <circle cx="63" cy="63" r="${HERO_RING_R}" fill="#FCFBF9" stroke="#E6E1D8" stroke-width="10"></circle>
       <circle
         cx="63"
         cy="63"
@@ -93,8 +93,8 @@ function buildHeroRingSvg(pct) {
         transform="rotate(-90 63 63)"
         class="ring-transition"
       ></circle>
-      <text x="63" y="55" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="800" fill="#16261E">${pct}%</text>
-      <text x="63" y="77" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#4C6055">5-day goal</text>
+      <text x="63" y="55" text-anchor="middle" dominant-baseline="central" font-size="22" font-weight="800" fill="#22201D">${pct}%</text>
+      <text x="63" y="77" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#645F57">5-day goal</text>
     </svg>
   `;
 }
@@ -150,7 +150,7 @@ function renderImpactCards(state, recap, shownExercises) {
                   ${renderExerciseIcon(ex.key, 32)}
                   ${escapeHtml(ex.label)}
                 </span>
-                ${exTarget > 0 ? `<span class="goals-badge tabular" style="background:${ex.soft};color:${ex.dark};border-color:#16261E;">${combinedExPct}%</span>` : ''}
+                ${exTarget > 0 ? `<span class="goals-badge tabular" style="background:${ex.soft};color:${ex.dark};border-color:${ex.color}44;">${combinedExPct}%</span>` : ''}
               </div>
               <div class="impact-total tabular">${exTotal.toLocaleString()} <span style="font-size:14px;font-weight:600;color:var(--muted);">reps</span></div>
               <div class="split-bar" aria-label="${escapeHtml(ex.label)} contribution split">
@@ -193,7 +193,7 @@ function buildDailyChartSvg(state, recap, filter) {
   const goalLines = [];
   if (isAll) {
     maxVal = Math.max(maxVal, 100);
-    goalLines.push({ value: 100, label: '100%', color: '#1D6B33' });
+    goalLines.push({ value: 100, label: '100%', color: '#1D6F3A' });
   } else {
     const byTarget = new Map();
     participants.forEach(p => {
@@ -211,7 +211,7 @@ function buildDailyChartSvg(state, recap, filter) {
         : `${compactTgt} goal`;
       const color = group.length === 1
         ? getParticipantPalette(group[0]).dark
-        : '#1D6B33';
+        : '#1D6F3A';
       goalLines.push({ value: tgt, label, color });
     });
   }
@@ -225,8 +225,8 @@ function buildDailyChartSvg(state, recap, filter) {
     const y = yToPx(t);
     const label = isAll ? `${formatCompactNum(t)}%` : formatCompactNum(t);
     return `
-      <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${W - padRight}" y2="${y.toFixed(1)}" stroke="#DDE7DC" stroke-width="1"></line>
-      <text x="${padLeft - 6}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="600" fill="#4C6055">${label}</text>
+      <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${W - padRight}" y2="${y.toFixed(1)}" stroke="#E6E1D8" stroke-width="1"></line>
+      <text x="${padLeft - 6}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="600" fill="#645F57">${label}</text>
     `;
   }).join('');
 
@@ -335,7 +335,7 @@ function buildDailyChartSvg(state, recap, filter) {
           text-anchor="middle"
           font-size="13"
           font-weight="800"
-          fill="#16261E"
+          fill="#22201D"
         >D${dEntry.day}${syncDay ? ' ★' : ''}</text>
         ${dateStr ? `
           <text
@@ -344,7 +344,7 @@ function buildDailyChartSvg(state, recap, filter) {
             text-anchor="middle"
             font-size="12"
             font-weight="500"
-            fill="#4C6055"
+            fill="#645F57"
           >${escapeHtml(dateStr)}</text>
         ` : ''}
       </g>
@@ -354,7 +354,7 @@ function buildDailyChartSvg(state, recap, filter) {
   return `
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Daily journey grouped bar chart for Days 1 to 5">
       ${gridHtml}
-      <line x1="${padLeft}" y1="${padTop + plotH}" x2="${W - padRight}" y2="${padTop + plotH}" stroke="#16261E" stroke-width="2"></line>
+      <line x1="${padLeft}" y1="${padTop + plotH}" x2="${W - padRight}" y2="${padTop + plotH}" stroke="#CBC3B5" stroke-width="1.5"></line>
       ${goalLinesHtml}
       ${barsHtml}
     </svg>
@@ -393,28 +393,28 @@ function renderStampGrids(state, recap, shownExercises) {
                 tip = `Day ${d} ${ex.label}: ${prog.count} / ${prog.target}`;
                 if (prog.completed && prog.bonus > 0) {
                   symbol = '★';
-                  bg = 'var(--gold)';
-                  border = 'var(--border)';
-                  color = 'var(--ink)';
+                  bg = 'var(--gold-soft)';
+                  border = 'var(--gold)';
+                  color = 'var(--gold-dark)';
                   tip += ` (+${prog.bonus} bonus)`;
                 } else if (prog.completed) {
                   symbol = '✓';
                   bg = 'var(--complete-soft)';
-                  border = 'var(--border)';
+                  border = '#B8DFC5';
                   color = 'var(--complete-dark)';
                 } else if (prog.count > 0) {
                   symbol = '•';
                   bg = pal.soft;
-                  border = 'var(--border)';
+                  border = pal.border;
                   color = pal.dark;
                 }
               } else if (prog.count > 0) {
                 symbol = '•';
                 bg = pal.soft;
-                border = 'var(--border)';
+                border = pal.border;
                 color = pal.dark;
               } else if (bucket.configured) {
-                border = 'var(--border-subtle)';
+                border = 'transparent';
                 tip = `Day ${d} ${ex.label}: skipped`;
               }
 
@@ -496,13 +496,13 @@ function renderBadges(state, recap) {
         <p class="section-sub">Celebrating consistency, teamwork, and personal momentum.</p>
       </div>
       <div class="badges-grid">
-        <article class="card" style="background:var(--gold-soft);border-color:var(--border);">
+        <article class="card" style="background:var(--gold-soft);border-color:var(--gold);">
           <div class="badge-eyebrow" style="color:var(--gold-dark);">★ ${isSolo ? 'Full Days' : 'Team Sync'}</div>
           <div class="badge-value tabular">${isSolo ? `${soloDays} / 5 Days` : `${recap.teamSyncDays} / 5 Days`}</div>
           <div class="badge-desc" style="color:var(--ink-soft);">${isSolo ? 'Days you completed all your daily goals' : 'Days everyone completed all their daily goals together'}</div>
         </article>
 
-        <article class="card" style="background:var(--complete-soft);border-color:var(--border);">
+        <article class="card" style="background:var(--complete-soft);border-color:#B8DFC5;">
           <div class="badge-eyebrow" style="color:var(--complete-dark);">Above &amp; Beyond</div>
           <div class="badge-value tabular">+${recap.totalBonusReps.toLocaleString()} ${recap.totalBonusReps === 1 ? 'Rep' : 'Reps'}</div>
           <div class="badge-desc" style="color:var(--ink-soft);">Extra reps beyond daily targets</div>
@@ -635,7 +635,7 @@ export function renderRecapView(container, ctx) {
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;">
           ${chartLegendHtml}
           <span style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);">
-            <span style="width:18px;border-top:2px dashed #1D6B33;display:inline-block;"></span>
+            <span style="width:18px;border-top:2px dashed #1D6F3A;display:inline-block;"></span>
             ${filter === 'all' ? '100% daily goal' : 'Daily goal line'}
           </span>
         </div>

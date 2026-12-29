@@ -131,8 +131,9 @@ textarea {
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--ink);
   line-height: 1.15;
   white-space: nowrap;
@@ -142,8 +143,8 @@ textarea {
 
 .brand-subtitle {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
+  font-weight: 600;
+  color: var(--muted-light);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1326,8 +1327,13 @@ textarea {
 }
 
 @media (max-width: 440px) {
+  .brand-title {
+    font-size: 19px;
+    white-space: normal;
+  }
+
   .brand-subtitle {
-    max-width: 220px;
+    max-width: 240px;
   }
 
   .qa-btn {

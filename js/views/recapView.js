@@ -67,16 +67,16 @@ function getParticipantShortPrefixMap(participants) {
   return map;
 }
 
-const LIGHT_AVATAR_COLORS = new Set(['#F2B538', '#E09619', '#D98E14']);
+const LIGHT_AVATAR_COLORS = new Set(['#F0A892', '#E07356', '#F5C4B5']);
 
 function getAvatarInk(colorHex) {
-  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#22201D' : '#FFFFFF';
+  return LIGHT_AVATAR_COLORS.has(String(colorHex || '').toUpperCase()) ? '#22201D' : '#FCFBF9';
 }
 
 function buildHeroRingSvg(pct) {
   const capped = Math.max(0, Math.min(100, pct));
   const offset = HERO_RING_C * (1 - capped / 100);
-  const stroke = pct >= 100 ? '#2E9A54' : '#E85D3F';
+  const stroke = pct >= 100 ? '#2E9A54' : '#2B2825';
   return `
     <svg width="126" height="126" viewBox="0 0 126 126" role="img" aria-label="${pct}% of 5-day goal completed" style="flex-shrink:0;">
       <circle cx="63" cy="63" r="${HERO_RING_R}" fill="#FCFBF9" stroke="#E6E1D8" stroke-width="10"></circle>
@@ -146,11 +146,11 @@ function renderImpactCards(state, recap, shownExercises) {
           return `
             <article class="card stack-sm">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="display:inline-flex;align-items:center;gap:9px;font-weight:800;font-size:15px;color:${ex.dark};">
+                <span style="display:inline-flex;align-items:center;gap:9px;font-weight:800;font-size:15px;color:var(--ink);">
                   ${renderExerciseIcon(ex.key, 32)}
                   ${escapeHtml(ex.label)}
                 </span>
-                ${exTarget > 0 ? `<span class="goals-badge tabular" style="background:${ex.soft};color:${ex.dark};border-color:${ex.color}44;">${combinedExPct}%</span>` : ''}
+                ${exTarget > 0 ? `<span class="goals-badge tabular" style="background:${combinedExPct >= 100 ? 'var(--complete-soft)' : 'var(--surface-soft)'};color:${combinedExPct >= 100 ? 'var(--complete-dark)' : 'var(--ink)'};border-color:${combinedExPct >= 100 ? '#B8DFC5' : 'var(--border)'};">${combinedExPct}%</span>` : ''}
               </div>
               <div class="impact-total tabular">${exTotal.toLocaleString()} <span style="font-size:14px;font-weight:600;color:var(--muted);">reps</span></div>
               <div class="split-bar" aria-label="${escapeHtml(ex.label)} contribution split">
@@ -226,7 +226,7 @@ function buildDailyChartSvg(state, recap, filter) {
     const label = isAll ? `${formatCompactNum(t)}%` : formatCompactNum(t);
     return `
       <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${W - padRight}" y2="${y.toFixed(1)}" stroke="#E6E1D8" stroke-width="1"></line>
-      <text x="${padLeft - 6}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="600" fill="#645F57">${label}</text>
+      <text x="${padLeft - 6}" y="${y.toFixed(1)}" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="600" fill="#6B655D">${label}</text>
     `;
   }).join('');
 
@@ -344,7 +344,7 @@ function buildDailyChartSvg(state, recap, filter) {
             text-anchor="middle"
             font-size="12"
             font-weight="500"
-            fill="#645F57"
+            fill="#6B655D"
           >${escapeHtml(dateStr)}</text>
         ` : ''}
       </g>
@@ -404,15 +404,15 @@ function renderStampGrids(state, recap, shownExercises) {
                   color = 'var(--complete-dark)';
                 } else if (prog.count > 0) {
                   symbol = '•';
-                  bg = pal.soft;
-                  border = pal.border;
-                  color = pal.dark;
+                  bg = 'var(--surface-soft)';
+                  border = 'var(--border)';
+                  color = 'var(--ink-soft)';
                 }
               } else if (prog.count > 0) {
                 symbol = '•';
-                bg = pal.soft;
-                border = pal.border;
-                color = pal.dark;
+                bg = 'var(--surface-soft)';
+                border = 'var(--border)';
+                color = 'var(--ink-soft)';
               } else if (bucket.configured) {
                 border = 'transparent';
                 tip = `Day ${d} ${ex.label}: skipped`;
@@ -438,7 +438,7 @@ function renderStampGrids(state, recap, shownExercises) {
           }).join('');
 
           return `
-            <article class="card stack-sm" style="border-color:${pal.border};">
+            <article class="card stack-sm" style="border-color:var(--border);">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                   <div class="avatar-circle" style="width:34px;height:34px;font-size:14px;background:${pal.color};color:${getAvatarInk(pal.color)};" aria-hidden="true">${escapeHtml(initial)}</div>
@@ -447,7 +447,7 @@ function renderStampGrids(state, recap, shownExercises) {
                     <div style="font-size:12px;color:var(--muted);">${bucket.configured ? `${bucket.daysCompleted} / 5 full days` : 'Targets not set yet'}</div>
                   </div>
                 </div>
-                <span class="goals-badge tabular" style="background:${pal.soft};color:${pal.dark};border-color:${pal.border};">
+                <span class="goals-badge tabular" style="background:var(--surface-soft);color:var(--ink);border-color:var(--border);">
                   Best streak: ${bucket.longestStreak}d
                 </span>
               </div>
@@ -481,9 +481,9 @@ function renderBadges(state, recap) {
   const standoutCards = state.participants
     .map(p => ({ p, bucket: recap.perParticipant[p.id], pal: getParticipantPalette(p) }))
     .filter(x => x.bucket.configured && x.bucket.standout && x.bucket.totalReps > 0)
-    .map(({ p, bucket, pal }) => `
-      <article class="card" style="background:${pal.soft};border-color:${pal.border};">
-        <div class="badge-eyebrow" style="color:${pal.dark};">Personal Standout &middot; ${escapeHtml(p.name)}</div>
+    .map(({ p, bucket }) => `
+      <article class="card" style="background:var(--surface);border-color:var(--border);">
+        <div class="badge-eyebrow" style="color:var(--muted);">Personal Standout &middot; ${escapeHtml(p.name)}</div>
         <div class="badge-value">${escapeHtml(bucket.standout.label)}</div>
         <div class="badge-desc tabular" style="color:var(--ink-soft);">${bucket.standout.pct}% of ${escapeHtml(p.name)}&rsquo;s 5-day goal</div>
       </article>
@@ -508,8 +508,8 @@ function renderBadges(state, recap) {
           <div class="badge-desc" style="color:var(--ink-soft);">Extra reps beyond daily targets</div>
         </article>
 
-        <article class="card" style="background:var(--surface-tint);border-color:var(--border);">
-          <div class="badge-eyebrow" style="color:var(--ink-soft);">Peak Energy Day</div>
+        <article class="card" style="background:var(--surface);border-color:var(--border);">
+          <div class="badge-eyebrow" style="color:var(--muted);">Peak Energy Day</div>
           <div class="badge-value tabular">${peakText}</div>
           <div class="badge-desc">${escapeHtml(peakDesc)}</div>
         </article>

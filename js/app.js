@@ -1213,7 +1213,7 @@ function handleClearLogs(sheetLabel) {
 
 function handlePreviewTier(tier) {
   if (tier === 1) {
-    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#E63946');
+    burstAtElement(dom.adminRoot?.querySelector('[data-preview-tier="1"]'), '#E85D3F');
     playTargetHit();
     showToast('Preview · Tier 1 Target Hit!', 'success');
   } else if (tier === 2) {

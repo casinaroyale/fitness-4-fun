@@ -222,7 +222,7 @@ textarea {
 .app-main {
   max-width: 1180px;
   margin: 0 auto;
-  padding: 20px 18px 56px;
+  padding: 20px 18px 88px;
 }
 
 .stack-lg {
@@ -334,10 +334,11 @@ textarea {
 
 .day-strip {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  width: 100%;
+  padding: 3px 3px 5px;
   max-width: 100%;
 }
 
@@ -351,6 +352,7 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   cursor: pointer;
   color: var(--ink);
@@ -411,11 +413,19 @@ textarea {
 }
 
 .sync-star {
-  color: var(--gold);
+  color: var(--gold-dark);
   font-size: 13px;
 }
 
+.day-pill.active .sync-star {
+  color: var(--gold);
+}
+
 /* Celebration Banner */
+[data-banner-slot]:empty {
+  display: none;
+}
+
 .celebration-banner {
   border-radius: var(--radius-lg);
   padding: 14px 18px;
@@ -442,7 +452,7 @@ textarea {
 /* Floating Undo Bar */
 .undo-floating-root {
   position: fixed;
-  bottom: 16px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 85;
@@ -467,6 +477,13 @@ textarea {
   padding: 8px 10px 8px 16px;
   font-size: 13px;
   font-weight: 600;
+  animation: toastIn 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-bar {
+    animation: none;
+  }
 }
 
 .undo-bar-text {
@@ -927,6 +944,21 @@ textarea {
   color: var(--bg);
 }
 
+.chart-readout-strip {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
 .chart-wrap {
   position: relative;
   width: 100%;
@@ -1055,6 +1087,11 @@ textarea {
   background: #FFFFFF;
 }
 
+.text-input[aria-invalid="true"] {
+  border-color: var(--danger);
+  background: #FFF8F7;
+}
+
 .mono-input {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
@@ -1175,7 +1212,7 @@ textarea {
 /* Toast Stack */
 .toast-stack {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1189,7 +1226,7 @@ textarea {
 }
 
 body.has-undo-bar .toast-stack {
-  bottom: 74px;
+  bottom: calc(86px + env(safe-area-inset-bottom, 0px));
 }
 
 .toast {
@@ -1303,6 +1340,13 @@ body.has-undo-bar .toast-stack {
   font-size: 12px;
   color: var(--muted);
   word-break: break-all;
+}
+
+.admin-open-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 6px;
 }
 
 .admin-actions-grid {
@@ -1439,12 +1483,15 @@ body.has-undo-bar .toast-stack {
 
   .btn,
   .filter-pill,
-  .icon-pill {
+  .icon-pill,
+  .undo-bar-btn,
+  .rep-edit-trigger,
+  .admin-open-link {
     min-height: 44px;
   }
 
   .app-main {
-    padding: 14px 12px 92px;
+    padding: 14px 12px calc(104px + env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-switcher {
@@ -1485,7 +1532,37 @@ body.has-undo-bar .toast-stack {
   }
 
   .brand-subtitle {
-    max-width: 240px;
+    max-width: 100%;
+  }
+
+  .day-strip {
+    gap: 5px;
+  }
+
+  .day-pill {
+    flex: 1 1 0;
+    min-width: 60px;
+    padding: 8px 4px;
+  }
+
+  .day-pill-label {
+    font-size: 12px;
+  }
+
+  .day-pill-date {
+    font-size: 11px;
+  }
+
+  .participant-col {
+    padding: 14px;
+  }
+
+  .exercise-card {
+    padding: 14px;
+  }
+
+  .card {
+    padding: 16px;
   }
 
   .qa-btn {

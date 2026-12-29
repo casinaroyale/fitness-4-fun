@@ -27,8 +27,7 @@ function parseTargetInput(raw) {
   return { ok: true, value: num };
 }
 
-function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn }) {
-  const isTest = envConfig.env === 'test';
+function renderConnectSheetCard({ activeSheetId, provisioning, signedIn }) {
   const normalizedSheetId = extractSpreadsheetId(activeSheetId);
   const hasSheet = isValidSheetId(normalizedSheetId);
 
@@ -38,7 +37,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
       <section class="card stack-md" aria-label="Connect Google Sheet">
         <div class="tracker-top-row">
           <h2 class="section-heading">Connect Google Sheet</h2>
-          ${isTest ? `<span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>` : ''}
         </div>
 
         <div class="admin-result-box admin-result-pass" role="status" style="font-size:14px;">
@@ -66,7 +64,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
             <h2 class="section-heading">Connect Google Sheet</h2>
             <p class="section-sub">Sign in with Google to sync your targets and reps.</p>
           </div>
-          ${isTest ? `<span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>` : ''}
         </div>
 
         <div>
@@ -81,22 +78,7 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
     `;
   }
 
-  // Test sandbox without sheet ID configured
-  if (isTest) {
-    return `
-      <section class="card stack-md" aria-label="Connect Google Sheet">
-        <div class="tracker-top-row">
-          <div>
-            <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">Sign in with Google to use the Test Sandbox Sheet.</p>
-          </div>
-          <span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>
-        </div>
-      </section>
-    `;
-  }
-
-  // Fallback only if no default prod sheet is configured (!hasSheet && !isTest)
+  // Fallback only if no default sheet is configured (!hasSheet)
   return `
     <section class="card stack-md" aria-label="Connect Google Sheet">
       <div>
@@ -121,7 +103,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
 export function renderSetupView(container, ctx) {
   const {
     state,
-    envConfig,
     activeSheetId,
     provisioning = false,
     onSaveTargets,
@@ -233,7 +214,7 @@ export function renderSetupView(container, ctx) {
         </section>
       ` : ''}
 
-      ${renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn })}
+      ${renderConnectSheetCard({ activeSheetId, provisioning, signedIn })}
 
       <section class="card stack-md">
         <div>

@@ -1,6 +1,6 @@
-# 5-Day Together
+# Fitness 4 Fun
 
-A warm, sunlit, zero-build static web app for a supportive 5-day **Pushups, Pullups & Squats** challenge — designed for **Rudra & Anu** (and ready for any number of participants).
+A warm, sunlit, zero-build static web app for the **Welcome 2027 Fitness Challenge** (5-day **Pushups, Pullups & Squats**) — designed for **Rudra & Anu** (and ready for any number of participants).
 
 **Live App:** [https://casinaroyale.github.io/fitness-4-fun/](https://casinaroyale.github.io/fitness-4-fun/)
 

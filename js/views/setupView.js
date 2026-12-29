@@ -40,7 +40,7 @@ function parseTargetInput(raw, badInput = false) {
   return { ok: true, value: num };
 }
 
-function renderSheetFooterCard({ provisioning }) {
+function renderSheetFooterCard({ busy }) {
   return `
     <section class="setup-sheet-footer" aria-label="Google Sheet and Account">
       <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--complete-dark);">
@@ -48,10 +48,10 @@ function renderSheetFooterCard({ provisioning }) {
         <span>Google Sheet connected</span>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-        <button id="btn-sheet-sync" type="button" class="btn btn-soft btn-sm tap-spring" ${provisioning ? 'disabled' : ''}>
+        <button id="btn-sheet-sync" type="button" class="btn btn-soft btn-sm tap-spring" ${busy ? 'disabled' : ''}>
           Refresh from Sheet
         </button>
-        <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring">
+        <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring" ${busy ? 'disabled' : ''}>
           Sign out
         </button>
       </div>
@@ -124,6 +124,7 @@ export function renderSetupView(container, ctx) {
   const signedIn = isSignedIn();
   const hasSheet = isValidSheetId(extractSpreadsheetId(activeSheetId));
   const isConnected = hasSheet && signedIn;
+  const busy = Boolean(saving || provisioning);
 
   const ctaLabel = saving
     ? 'Saving…'
@@ -197,6 +198,7 @@ export function renderSetupView(container, ctx) {
                 class="btn btn-danger-soft btn-sm tap-spring"
                 data-remove-participant="${escapeHtml(p.id)}"
                 aria-label="Remove ${escapeHtml(p.name)}"
+                ${busy ? 'disabled' : ''}
               >Remove</button>
             ` : ''}
           </div>
@@ -256,25 +258,14 @@ export function renderSetupView(container, ctx) {
             type="button"
             class="btn btn-soft tap-spring"
             style="align-self:flex-end;"
+            ${busy ? 'disabled' : ''}
           >+ Add Participant</button>
-        </div>
-
-        <div style="padding-top:4px;border-top:1px solid var(--border);">
-          <label class="field-label" for="setup-challenge-title">Challenge Title</label>
-          <input
-            id="setup-challenge-title"
-            type="text"
-            class="text-input"
-            maxlength="48"
-            value="${escapeHtml(state.challengeTitle)}"
-            placeholder="Welcome 2027 Fitness Challenge"
-          />
         </div>
 
         <div id="setup-validation-msg" class="admin-result-box admin-result-fail hidden" role="alert"></div>
 
         <div class="setup-actions-row">
-          <button id="btn-save-targets" type="button" class="btn btn-teal tap-spring" ${saving ? 'disabled' : ''}>
+          <button id="btn-save-targets" type="button" class="btn btn-teal tap-spring" ${busy ? 'disabled' : ''}>
             ${escapeHtml(ctaLabel)}
           </button>
           ${!anyConfigured ? `
@@ -283,12 +274,11 @@ export function renderSetupView(container, ctx) {
         </div>
       </section>
 
-      ${isConnected ? renderSheetFooterCard({ provisioning }) : ''}
+      ${isConnected ? renderSheetFooterCard({ busy }) : ''}
     </div>
   `;
 
   const validationBox = container.querySelector('#setup-validation-msg');
-  const titleInput = container.querySelector('#setup-challenge-title');
   const newNameInput = container.querySelector('#new-participant-name');
   const addBtn = container.querySelector('#btn-add-participant');
   const saveTargetsBtn = container.querySelector('#btn-save-targets');
@@ -300,13 +290,34 @@ export function renderSetupView(container, ctx) {
   };
 
   const clearValidationError = () => {
+    container.querySelectorAll('[data-target-key][aria-invalid="true"]').forEach(el => {
+      el.removeAttribute('aria-invalid');
+    });
     if (!validationBox) return;
     validationBox.textContent = '';
     validationBox.classList.add('hidden');
   };
 
+  container.querySelectorAll('.setup-name-input').forEach(input => {
+    input.addEventListener('input', () => {
+      const card = input.closest('.setup-participant-card');
+      const avatar = card?.querySelector('.avatar-circle');
+      if (avatar) {
+        const trimmed = input.value.trim();
+        avatar.textContent = (trimmed[0] || '?').toUpperCase();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-target-key]').forEach(input => {
+    input.addEventListener('input', () => {
+      if (input.hasAttribute('aria-invalid')) {
+        input.removeAttribute('aria-invalid');
+      }
+    });
+  });
+
   const collectDraft = ({ strict = true } = {}) => {
-    const challengeTitle = (titleInput?.value || '').trim() || 'Welcome 2027 Fitness Challenge';
     const startDate = state.startDate || '';
     const participants = [];
 
@@ -344,7 +355,7 @@ export function renderSetupView(container, ctx) {
       });
     }
 
-    return { ok: true, challengeTitle, startDate, participants };
+    return { ok: true, startDate, participants };
   };
 
   container.querySelector('#btn-guided-setup-sheet')?.addEventListener('click', () => {
@@ -373,12 +384,12 @@ export function renderSetupView(container, ctx) {
     const draft = collectDraft({ strict: true });
     if (!draft.ok) {
       showValidationError(draft.error);
+      draft.focusEl?.setAttribute('aria-invalid', 'true');
       draft.focusEl?.focus();
       onToast(draft.error, 'error');
       return;
     }
     onSaveTargets({
-      challengeTitle: draft.challengeTitle,
       startDate: draft.startDate,
       participants: draft.participants
     });

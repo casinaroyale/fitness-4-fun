@@ -16,9 +16,24 @@ const REQUIRED_TABS = ['Settings', 'Participants', 'Logs'];
 const syncLog = [];
 const pendingLogTimers = new Map();
 const offlineQueue = new Map();
+const sheetWriteChains = new Map();
 let statusListener = null;
 let syncLogListener = null;
 let authListener = null;
+let authExpiredListener = null;
+
+function enqueueSheetWrite(sheetId, taskFn) {
+  const id = extractSpreadsheetId(sheetId) || '__default__';
+  const prev = sheetWriteChains.get(id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(taskFn);
+  sheetWriteChains.set(id, next);
+  next.finally(() => {
+    if (sheetWriteChains.get(id) === next) {
+      sheetWriteChains.delete(id);
+    }
+  });
+  return next;
+}
 
 let authState = {
   accessToken: '',
@@ -139,6 +154,10 @@ function clearAuthToken() {
 
 export function setAuthListener(fn) {
   authListener = fn;
+}
+
+export function setAuthExpiredListener(fn) {
+  authExpiredListener = fn;
 }
 
 export async function signInWithGoogle(clientId = '') {
@@ -463,6 +482,9 @@ async function sheetsFetch(url, { method = 'GET', body = null, actionLabel = 'AP
       clearAuthToken();
       recordSyncEvent({ action: actionLabel, status: 'HTTP 401', latencyMs, detail: 'Token expired' });
       emitSyncStatus('error', 'Sign-in Needed');
+      if (typeof authExpiredListener === 'function') {
+        authExpiredListener();
+      }
       const err = new Error('Google sign-in expired. Please sign in again.');
       err.status = 401;
       err.code = 'AUTH_EXPIRED';
@@ -537,7 +559,7 @@ async function ensureRequiredTabs(id) {
     if (initRanges.length > 0) {
       await sheetsFetch(`${apiBase}/${id}/values:batchUpdate`, {
         method: 'POST',
-        body: { valueInputOption: 'USER_ENTERED', data: initRanges },
+        body: { valueInputOption: 'RAW', data: initRanges },
         actionLabel: 'batchUpdate initTabs'
       });
     }
@@ -569,7 +591,7 @@ export async function createChallengeSpreadsheet({ title, initialState } = {}) {
   await sheetsFetch(`${apiBase}/${spreadsheetId}/values:batchUpdate`, {
     method: 'POST',
     body: {
-      valueInputOption: 'USER_ENTERED',
+      valueInputOption: 'RAW',
       data: buildAllValueRanges(seedState)
     },
     actionLabel: 'batchUpdate init'
@@ -589,7 +611,7 @@ export async function fetchStateFromSheet(sheetId) {
     throw new Error('Please enter a valid Google Sheet ID or URL.');
   }
   const apiBase = getSheetsApiBase();
-  const batchGetUrl = `${apiBase}/${id}/values:batchGet?ranges=Settings!A1:B20&ranges=Participants!A1:G100&ranges=Logs!A1:F200`;
+  const batchGetUrl = `${apiBase}/${id}/values:batchGet?ranges=Settings!A:B&ranges=Participants!A:G&ranges=Logs!A:F`;
 
   emitSyncStatus('syncing', 'Syncing…');
   let res;
@@ -625,10 +647,27 @@ export async function fetchStateFromSheet(sheetId) {
   return { state: normalized, raw: res.data, latencyMs: res.latencyMs };
 }
 
-async function upsertLogRow({ sheetId, day, participantId, counts, actionLabel }) {
+async function clearTrailingRanges(id, ranges) {
+  if (!ranges || ranges.length === 0) return;
+  const apiBase = getSheetsApiBase();
+  try {
+    await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
+      method: 'POST',
+      body: { ranges },
+      actionLabel: 'batchClear trailing',
+      silentError: true
+    });
+  } catch (err) {
+    // Google Sheets returns HTTP 400 if a trailing range starts beyond the current grid size
+    if (err?.status === 400) return;
+    throw err;
+  }
+}
+
+async function upsertLogRowUnserialized({ sheetId, day, participantId, counts, actionLabel }) {
   const apiBase = getSheetsApiBase();
   const startedAll = performance.now();
-  const getRes = await sheetsFetch(`${apiBase}/${sheetId}/values/Logs!A1:F200`, {
+  const getRes = await sheetsFetch(`${apiBase}/${sheetId}/values/Logs!A:F`, {
     method: 'GET',
     actionLabel: `GET Logs (${actionLabel})`
   });
@@ -640,8 +679,8 @@ async function upsertLogRow({ sheetId, day, participantId, counts, actionLabel }
     if (!Array.isArray(row) || row.length < 2) continue;
     if (i === 0 && String(row[0]).trim().toLowerCase() === 'day') continue;
     if (Math.floor(Number(row[0])) === Number(day) && String(row[1]).trim() === String(participantId)) {
+      // Keep scanning to match the LAST row (consistent with parseValueRangesToState)
       matchRowNumber = i + 1;
-      break;
     }
   }
 
@@ -658,7 +697,7 @@ async function upsertLogRow({ sheetId, day, participantId, counts, actionLabel }
   if (matchRowNumber > 0) {
     const range = `Logs!A${matchRowNumber}:F${matchRowNumber}`;
     writeRes = await sheetsFetch(
-      `${apiBase}/${sheetId}/values/${range}?valueInputOption=USER_ENTERED`,
+      `${apiBase}/${sheetId}/values/${range}?valueInputOption=RAW`,
       {
         method: 'PUT',
         body: { range, values: [rowValues] },
@@ -667,7 +706,7 @@ async function upsertLogRow({ sheetId, day, participantId, counts, actionLabel }
     );
   } else {
     writeRes = await sheetsFetch(
-      `${apiBase}/${sheetId}/values/Logs!A:F:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+      `${apiBase}/${sheetId}/values/Logs!A:F:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       {
         method: 'POST',
         body: { values: [rowValues] },
@@ -683,167 +722,215 @@ async function upsertLogRow({ sheetId, day, participantId, counts, actionLabel }
   };
 }
 
+function upsertLogRow(args) {
+  return enqueueSheetWrite(args.sheetId, () => upsertLogRowUnserialized(args));
+}
+
+export function clearPendingSyncs(sheetId = '', { participantId = '' } = {}) {
+  const normId = extractSpreadsheetId(sheetId);
+  const matches = (key, payload) => {
+    if (normId && payload.sheetId !== normId) return false;
+    if (participantId && payload.participantId !== participantId) return false;
+    return true;
+  };
+  for (const [key, entry] of Array.from(pendingLogTimers.entries())) {
+    if (matches(key, entry.payload)) {
+      clearTimeout(entry.timer);
+      pendingLogTimers.delete(key);
+    }
+  }
+  for (const [key, payload] of Array.from(offlineQueue.entries())) {
+    if (matches(key, payload)) {
+      offlineQueue.delete(key);
+    }
+  }
+}
+
+async function executeQueuedLogPayload(key, payload, isRetry = false) {
+  const label = isRetry ? `retry:${payload.actionLabel}` : payload.actionLabel;
+  try {
+    await upsertLogRow({
+      sheetId: payload.sheetId,
+      day: payload.day,
+      participantId: payload.participantId,
+      counts: payload.counts,
+      actionLabel: label
+    });
+    offlineQueue.delete(key);
+    return true;
+  } catch (err) {
+    // Preserve payload in offlineQueue even on 401/AUTH_EXPIRED so re-sign-in flushes it
+    offlineQueue.set(key, payload);
+    if (!navigator.onLine) {
+      emitSyncStatus('offline', 'Offline · Queued');
+    }
+    return false;
+  }
+}
+
 export function queueLogSave({ sheetId, day, participantId, counts }) {
   const id = extractSpreadsheetId(sheetId);
   if (!id) {
     emitSyncStatus('demo', 'Sign in required');
     return;
   }
+
+  const key = `${id}:${day}:${participantId}`;
+  const prev = pendingLogTimers.get(key);
+  if (prev) {
+    clearTimeout(prev.timer);
+    pendingLogTimers.delete(key);
+  }
+
+  const payload = {
+    sheetId: id,
+    day,
+    participantId,
+    counts: {
+      pushups: Math.max(0, Math.floor(Number(counts?.pushups) || 0)),
+      pullups: Math.max(0, Math.floor(Number(counts?.pullups) || 0)),
+      squats: Math.max(0, Math.floor(Number(counts?.squats) || 0))
+    },
+    actionLabel: `D${day}·${participantId}`
+  };
+
   if (!isSignedIn()) {
+    offlineQueue.set(key, payload);
     emitSyncStatus('error', 'Sign-in Needed');
     return;
   }
 
-  const key = `${id}:${day}:${participantId}`;
-  if (pendingLogTimers.has(key)) {
-    clearTimeout(pendingLogTimers.get(key));
-  }
   emitSyncStatus('syncing', 'Saving…');
-
-  const countsSnapshot = {
-    pushups: Math.max(0, Math.floor(Number(counts?.pushups) || 0)),
-    pullups: Math.max(0, Math.floor(Number(counts?.pullups) || 0)),
-    squats: Math.max(0, Math.floor(Number(counts?.squats) || 0))
-  };
-
-  const timer = setTimeout(async () => {
+  const timer = setTimeout(() => {
     pendingLogTimers.delete(key);
-    const label = `D${day}·${participantId}`;
-    try {
-      await upsertLogRow({
-        sheetId: id,
-        day,
-        participantId,
-        counts: countsSnapshot,
-        actionLabel: label
-      });
-      offlineQueue.delete(key);
-    } catch (err) {
-      if (err?.status !== 401 && err?.code !== 'AUTH_REQUIRED' && err?.code !== 'AUTH_EXPIRED') {
-        offlineQueue.set(key, {
-          sheetId: id,
-          day,
-          participantId,
-          counts: countsSnapshot,
-          actionLabel: label
-        });
-        if (!navigator.onLine) {
-          emitSyncStatus('offline', 'Offline · Queued');
-        }
-      }
-    }
+    executeQueuedLogPayload(key, payload, false);
   }, 600);
 
-  pendingLogTimers.set(key, timer);
+  pendingLogTimers.set(key, { timer, payload });
 }
 
-export async function saveConfigToSheet({ sheetId, state }) {
-  const id = extractSpreadsheetId(sheetId);
-  if (!id) return null;
-  const apiBase = getSheetsApiBase();
-  const startedAll = performance.now();
-  emitSyncStatus('syncing', 'Saving…');
+export async function flushPendingLogSaves(sheetId = '') {
+  if (!isSignedIn()) return;
+  const normId = extractSpreadsheetId(sheetId);
 
-  const clearBody = { ranges: ['Settings!A1:B20', 'Participants!A1:G100'] };
+  const due = [];
+  for (const [key, entry] of Array.from(pendingLogTimers.entries())) {
+    if (normId && entry.payload.sheetId !== normId) continue;
+    clearTimeout(entry.timer);
+    pendingLogTimers.delete(key);
+    due.push([key, entry.payload, false]);
+  }
+  for (const [key, payload] of Array.from(offlineQueue.entries())) {
+    if (normId && payload.sheetId !== normId) continue;
+    if (due.some(([k]) => k === key)) continue;
+    due.push([key, payload, true]);
+  }
+
+  for (const [key, payload, isRetry] of due) {
+    await executeQueuedLogPayload(key, payload, isRetry);
+  }
+}
+
+async function batchUpdateWithEnsureTabs(id, data, actionLabel) {
+  const apiBase = getSheetsApiBase();
+  const body = { valueInputOption: 'RAW', data };
   try {
-    await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
+    return await sheetsFetch(`${apiBase}/${id}/values:batchUpdate`, {
       method: 'POST',
-      body: clearBody,
-      actionLabel: 'batchClear config',
+      body,
+      actionLabel,
       silentError: true
     });
   } catch (err) {
-    if (err.status === 400) {
+    if (err?.status === 400) {
       await ensureRequiredTabs(id);
-      await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
+      return await sheetsFetch(`${apiBase}/${id}/values:batchUpdate`, {
         method: 'POST',
-        body: clearBody,
-        actionLabel: 'batchClear config'
+        body,
+        actionLabel
       });
-    } else {
-      if (err.status && err.status !== 401) {
-        recordSyncEvent({ action: 'batchClear config', status: `HTTP ${err.status}`, latencyMs: 0, detail: err.message });
-        emitSyncStatus('error', 'Sync Error');
-      }
-      throw err;
     }
+    if (err?.status && err.status !== 401) {
+      recordSyncEvent({ action: actionLabel, status: `HTTP ${err.status}`, latencyMs: 0, detail: err.message });
+      emitSyncStatus('error', 'Sync Error');
+    }
+    throw err;
   }
-
-  const res = await sheetsFetch(`${apiBase}/${id}/values:batchUpdate`, {
-    method: 'POST',
-    body: {
-      valueInputOption: 'USER_ENTERED',
-      data: [
-        { range: 'Settings!A1', values: buildSettingsRows(state) },
-        { range: 'Participants!A1', values: buildParticipantsRows(state) }
-      ]
-    },
-    actionLabel: 'saveConfig'
-  });
-
-  emitSyncStatus('synced', 'Synced ✓');
-  return { data: res.data, latencyMs: performance.now() - startedAll };
 }
 
-export async function saveAllToSheet({ sheetId, state }) {
+export function saveSettingsToSheet({ sheetId, state }) {
   const id = extractSpreadsheetId(sheetId);
-  if (!id) return null;
-  const apiBase = getSheetsApiBase();
-  const startedAll = performance.now();
-  emitSyncStatus('syncing', 'Saving…');
-
-  const clearBody = { ranges: ['Settings!A1:B20', 'Participants!A1:G100', 'Logs!A1:F200'] };
-  try {
-    await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
-      method: 'POST',
-      body: clearBody,
-      actionLabel: 'batchClear all',
-      silentError: true
-    });
-  } catch (err) {
-    if (err.status === 400) {
-      await ensureRequiredTabs(id);
-      await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
-        method: 'POST',
-        body: clearBody,
-        actionLabel: 'batchClear all'
-      });
-    } else {
-      if (err.status && err.status !== 401) {
-        recordSyncEvent({ action: 'batchClear all', status: `HTTP ${err.status}`, latencyMs: 0, detail: err.message });
-        emitSyncStatus('error', 'Sync Error');
-      }
-      throw err;
-    }
-  }
-
-  const res = await sheetsFetch(`${apiBase}/${id}/values:batchUpdate`, {
-    method: 'POST',
-    body: {
-      valueInputOption: 'USER_ENTERED',
-      data: buildAllValueRanges(state)
-    },
-    actionLabel: 'saveAll'
+  if (!id) return Promise.resolve(null);
+  return enqueueSheetWrite(id, async () => {
+    const startedAll = performance.now();
+    emitSyncStatus('syncing', 'Saving…');
+    const sRows = buildSettingsRows(state);
+    const res = await batchUpdateWithEnsureTabs(
+      id,
+      [{ range: 'Settings!A1', values: sRows }],
+      'saveSettings'
+    );
+    await clearTrailingRanges(id, [`Settings!A${sRows.length + 1}:B`]);
+    emitSyncStatus('synced', 'Synced ✓');
+    return { data: res.data, latencyMs: performance.now() - startedAll };
   });
-
-  emitSyncStatus('synced', 'Synced ✓');
-  return { data: res.data, latencyMs: performance.now() - startedAll };
 }
 
-export async function flushOfflineQueue() {
-  if (offlineQueue.size === 0 || !isSignedIn()) return;
-  const items = Array.from(offlineQueue.entries());
-  for (const [key, item] of items) {
-    try {
-      await upsertLogRow({
-        ...item,
-        actionLabel: `retry:${item.actionLabel}`
-      });
-      offlineQueue.delete(key);
-    } catch {
-      // Leave in queue for next online event
-    }
-  }
+export function saveConfigToSheet({ sheetId, state }) {
+  const id = extractSpreadsheetId(sheetId);
+  if (!id) return Promise.resolve(null);
+  return enqueueSheetWrite(id, async () => {
+    const startedAll = performance.now();
+    emitSyncStatus('syncing', 'Saving…');
+    const sRows = buildSettingsRows(state);
+    const pRows = buildParticipantsRows(state);
+    const res = await batchUpdateWithEnsureTabs(
+      id,
+      [
+        { range: 'Settings!A1', values: sRows },
+        { range: 'Participants!A1', values: pRows }
+      ],
+      'saveConfig'
+    );
+    await clearTrailingRanges(id, [
+      `Settings!A${sRows.length + 1}:B`,
+      `Participants!A${pRows.length + 1}:G`
+    ]);
+    emitSyncStatus('synced', 'Synced ✓');
+    return { data: res.data, latencyMs: performance.now() - startedAll };
+  });
+}
+
+export function saveAllToSheet({ sheetId, state }) {
+  const id = extractSpreadsheetId(sheetId);
+  if (!id) return Promise.resolve(null);
+  return enqueueSheetWrite(id, async () => {
+    const startedAll = performance.now();
+    emitSyncStatus('syncing', 'Saving…');
+    const sRows = buildSettingsRows(state);
+    const pRows = buildParticipantsRows(state);
+    const lRows = buildLogsRows(state);
+    const res = await batchUpdateWithEnsureTabs(
+      id,
+      [
+        { range: 'Settings!A1', values: sRows },
+        { range: 'Participants!A1', values: pRows },
+        { range: 'Logs!A1', values: lRows }
+      ],
+      'saveAll'
+    );
+    await clearTrailingRanges(id, [
+      `Settings!A${sRows.length + 1}:B`,
+      `Participants!A${pRows.length + 1}:G`,
+      `Logs!A${lRows.length + 1}:F`
+    ]);
+    emitSyncStatus('synced', 'Synced ✓');
+    return { data: res.data, latencyMs: performance.now() - startedAll };
+  });
+}
+
+export async function flushOfflineQueue(sheetId = '') {
+  await flushPendingLogSaves(sheetId);
 }
 
 export async function runLiveRoundTripTest(sheetId, currentState) {
@@ -867,14 +954,20 @@ export async function runLiveRoundTripTest(sheetId, currentState) {
     };
   }
 
-  const participant = currentState.participants?.[0] || { id: 'rudra', name: 'Rudra' };
-  const pid = participant.id;
+  let pid = currentState?.participants?.[0]?.id || 'rudra';
   const day = 1;
-  const originalCounts = getParticipantDayCounts(currentState, day, pid);
-  const sentinelValue = originalCounts.pushups === 777 ? 778 : 777;
-  const sentinelCounts = { ...originalCounts, pushups: sentinelValue };
+  let originalCounts = { pushups: 0, pullups: 0, squats: 0 };
+  let wroteSentinel = false;
+  let restoreError = '';
 
   try {
+    // 0. Snapshot true remote state FIRST so we never clobber newer partner edits
+    const r0 = await fetchStateFromSheet(id);
+    pid = r0.state.participants?.[0]?.id || pid;
+    originalCounts = getParticipantDayCounts(r0.state, day, pid);
+    const sentinelValue = originalCounts.pushups === 777 ? 778 : 777;
+    const sentinelCounts = { ...originalCounts, pushups: sentinelValue };
+
     // 1. Write sentinel row via Sheets v4 row upsert
     const r1 = await upsertLogRow({
       sheetId: id,
@@ -883,6 +976,7 @@ export async function runLiveRoundTripTest(sheetId, currentState) {
       counts: sentinelCounts,
       actionLabel: `RT-WRITE (${pid} push=${sentinelValue})`
     });
+    wroteSentinel = true;
     steps.push(`1. Write sentinel (D1·${pid} pushups=${sentinelValue}) — OK (${Math.round(r1.latencyMs)}ms)`);
 
     // 2. Read back via batchGet & assert equality
@@ -904,33 +998,60 @@ export async function runLiveRoundTripTest(sheetId, currentState) {
       detail: `${pid}.pushups === ${sentinelValue}`
     });
     steps.push(`2. Read back & assert equality (${fetchedVal} === ${sentinelValue}) — PASS (${Math.round(r2.latencyMs)}ms)`);
-
-    // 3. Restore original snapshot counts
-    const r3 = await upsertLogRow({
-      sheetId: id,
-      day,
-      participantId: pid,
-      counts: originalCounts,
-      actionLabel: `RT-RESTORE (${pid})`
-    });
-    steps.push(`3. Restore original snapshot — OK (${Math.round(r3.latencyMs)}ms)`);
-
-    return {
-      ok: true,
-      steps,
-      totalMs: Math.round(performance.now() - startedAll),
-      error: ''
-    };
   } catch (err) {
+    if (wroteSentinel) {
+      try {
+        const r3 = await upsertLogRow({
+          sheetId: id,
+          day,
+          participantId: pid,
+          counts: originalCounts,
+          actionLabel: `RT-RESTORE (${pid})`
+        });
+        steps.push(`3. Restore original snapshot — OK (${Math.round(r3.latencyMs)}ms)`);
+      } catch (rErr) {
+        restoreError = ` (Warning: restore failed: ${rErr?.message || rErr})`;
+      }
+    }
     return {
       ok: false,
       steps,
       totalMs: Math.round(performance.now() - startedAll),
-      error: err?.message || 'Round-trip test failed.'
+      error: `${err?.message || 'Round-trip test failed.'}${restoreError}`
     };
   }
+
+  // 3. Always restore original snapshot after Step 1 succeeded
+  if (wroteSentinel) {
+    try {
+      const r3 = await upsertLogRow({
+        sheetId: id,
+        day,
+        participantId: pid,
+        counts: originalCounts,
+        actionLabel: `RT-RESTORE (${pid})`
+      });
+      steps.push(`3. Restore original snapshot — OK (${Math.round(r3.latencyMs)}ms)`);
+    } catch (rErr) {
+      return {
+        ok: false,
+        steps,
+        totalMs: Math.round(performance.now() - startedAll),
+        error: `Round-trip wrote sentinel but restore failed: ${rErr?.message || rErr}`
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    steps,
+    totalMs: Math.round(performance.now() - startedAll),
+    error: ''
+  };
 }
 
 window.addEventListener('online', () => {
-  flushOfflineQueue();
+  if (isSignedIn()) {
+    flushPendingLogSaves();
+  }
 });

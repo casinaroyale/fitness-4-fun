@@ -45,26 +45,24 @@ This repo is already live at **[https://casinaroyale.github.io/fitness-4-fun/](h
 
 ---
 
-## Hidden Admin E2E Console
+## Hidden Admin Console
 
-Normal users never see an Admin button — first-time setup and daily tracking work completely without it. Whenever you want to switch to a separate/test backing sheet or run E2E checks, open the hidden Admin Console:
+Normal users never see an Admin button — first-time setup and daily tracking work completely without it. Whenever you want to switch the active Google Sheet or run diagnostics, open the hidden Admin Console:
 
 - **Touch / Mouse:** Rapidly tap or click the **`♥`** heart icon in the top-left header **5 times within 2.5 seconds**.
 - **Keyboard:** Press **`Ctrl+Shift+A`** (Windows/Linux) or **`Cmd+Shift+A`** (macOS).
 - Press **`Esc`** to close.
 
 Inside the Admin Console:
-- **Backing File Switcher & Strict Isolation:** View your **Final Sheet ID** (read-only) and create or switch to a separate **Test Backing Sheet** (amber **TEST MODE** ribbon appears; Final Sheet data and local storage are never touched).
-- **1-Click Provisioning:** Create Final & Test sheets individually or together, update your OAuth Client ID, and open either sheet directly in Drive.
-- **Safety Guardrail:** All 6 write/seed/wipe/round-trip actions are disabled while on the **Final Sheet**.
-- **6 E2E Test Actions (active in Test Mode):**
+- **Google Sheet & Auth:** Update your Google OAuth Client ID, sign in/out, paste any Google Sheet ID or URL and click **`Use This Sheet`**, click **`+ Create New Sheet`** to spin up a fresh 3-tab spreadsheet, or click **`Reset to Default`** to return to the configured default Sheet. Overrides apply only to the current browser.
+- **Diagnostics & Quick Tools** (operates on the currently active Google Sheet; celebration previews work anytime):
   1. Run Live Round-Trip Test (sentinel write → read-back assertion → restore)
   2. Seed Fresh Day 1 (0 reps)
   3. Seed Near-Goal Day 3 (one tap away from Tier 1 / 2 / 3 celebrations)
   4. Seed Full 5-Day Completion (preview full Recap infographics & PNG export)
   5. Preview Celebration Tiers (Tier 1–4 confetti, audio & banner)
-  6. Wipe Test Sheet (clears logs & auto-filled `startDate` for a fresh test run)
-- **Sync Inspector:** Live log of the last 20 API requests (`Time`, `Env`, `Action`, `Status`, `Latency`).
+  6. Clear All Logs (clears Days 1–5 logs & auto-filled `startDate` back to `0`)
+- **Sync Inspector:** Live log of the last 20 API requests (`Time`, `Action`, `Status`, `Latency`).
 
 ---
 
@@ -85,9 +83,9 @@ For a fast, full-screen experience during workouts:
 ├── .nojekyll                   # Disables Jekyll on GitHub Pages
 ├── styles/                     # Design tokens, layout & animations
 ├── js/
-│   ├── config.js               # Optional pre-filled OAuth Client ID & default Sheet IDs
+│   ├── config.js               # Optional pre-filled OAuth Client ID & default Sheet ID
 │   ├── app.js                  # App bootstrap, guided OAuth setup, auto startDate, celebrations & admin triggers
-│   ├── state.js                # State model, metrics & isolated prod/test storage
+│   ├── state.js                # State model, metrics & per-Sheet cached storage
 │   ├── sheetsSync.js           # Direct Google Sheets API v4 + GIS OAuth client & offline queue
 │   ├── audio.js                # Subtle Web Audio celebration chimes
 │   ├── confetti.js             # Canvas confetti bursts

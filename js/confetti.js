@@ -1,4 +1,4 @@
-const WARM_COLORS = ['#E86F52', '#2A9D8F', '#F4B942', '#3DA35D', '#F7C9B6', '#8E5A9E'];
+const WARM_COLORS = ['#E63946', '#3A86FF', '#FFB703', '#2B9348', '#16261E'];
 
 let canvas = null;
 let ctx = null;
@@ -123,7 +123,7 @@ export function burstAtElement(el, accentColor) {
     x = rect.left + rect.width / 2;
     y = rect.top + rect.height / 2;
   }
-  const palette = accentColor ? [accentColor, '#F4B942', '#3DA35D', '#FFFFFF'] : WARM_COLORS;
+  const palette = accentColor ? [accentColor, '#FFB703', '#2B9348', '#3A86FF'] : WARM_COLORS;
   for (let i = 0; i < 24; i += 1) {
     const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.25;
     const speed = 3 + Math.random() * 5.2;
@@ -171,7 +171,7 @@ export function celebrateTeamSync() {
       vx: (fromLeft ? 1 : -1) * (4 + Math.random() * 6.5),
       vy: -(6.5 + Math.random() * 6),
       gravity: 0.19,
-      color: i % 3 === 0 ? '#F4B942' : (fromLeft ? '#E86F52' : '#2A9D8F'),
+      color: i % 3 === 0 ? '#FFB703' : (fromLeft ? '#E63946' : '#3A86FF'),
       shape: i % 2 === 0 ? 'heart' : 'star',
       size: 7 + Math.random() * 5,
       life: 95 + Math.floor(Math.random() * 35)

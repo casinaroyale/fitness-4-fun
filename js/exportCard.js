@@ -42,25 +42,19 @@ function drawCeramicCard(ctx, x, y, w, h, r, fill = '#FCFBF9', borderColor = '#E
 }
 
 function drawExerciseIconBadge(ctx, key, cx, cy, r) {
-  const palette = {
-    pushups: { bg: '#3B76B8', fg: '#FFFFFF', rim: '#235287' },
-    pullups: { bg: '#8B63B0', fg: '#FFFFFF', rim: '#5E3C7F' },
-    squats: { bg: '#F2B538', fg: '#22201D', rim: '#B87E0E' }
-  }[key] || { bg: '#3B76B8', fg: '#FFFFFF', rim: '#235287' };
-
   ctx.save();
   ctx.shadowColor = 'rgba(34, 32, 29, 0.14)';
   ctx.shadowBlur = 8;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 3;
-  ctx.fillStyle = palette.bg;
+  ctx.fillStyle = '#356FBF';
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  ctx.strokeStyle = palette.rim;
+  ctx.strokeStyle = '#214C8A';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -69,8 +63,8 @@ function drawExerciseIconBadge(ctx, key, cx, cy, r) {
   const scale = (r * 0.76) / 12;
   ctx.translate(cx, cy);
   ctx.scale(scale, scale);
-  ctx.strokeStyle = palette.fg;
-  ctx.fillStyle = palette.fg;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.fillStyle = '#FFFFFF';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -135,9 +129,9 @@ export function exportRecapPng(state) {
   ctx.clip();
 
   const headerGrad = ctx.createLinearGradient(40, 40, W - 40, 380);
-  headerGrad.addColorStop(0, '#FCECE6');
-  headerGrad.addColorStop(0.5, '#FAF3E3');
-  headerGrad.addColorStop(1, '#E3F3EE');
+  headerGrad.addColorStop(0, '#FCFBF9');
+  headerGrad.addColorStop(0.55, '#F7F4EE');
+  headerGrad.addColorStop(1, '#F2EEE7');
   ctx.fillStyle = headerGrad;
   ctx.fillRect(40, 40, W - 80, 340);
 
@@ -156,7 +150,7 @@ export function exportRecapPng(state) {
 
   // Upright ceramic eyebrow pill
   drawCeramicCard(ctx, 84, 86, 404, 48, 24, '#FCFBF9', '#DDD7CC', 10);
-  ctx.fillStyle = '#A8341C';
+  ctx.fillStyle = INK;
   ctx.font = `800 20px ${FONT_ROUNDED}`;
   ctx.fillText('FITNESS 4 FUN · 5-DAY RECAP', 112, 117, 352);
 
@@ -213,13 +207,13 @@ export function exportRecapPng(state) {
     ? `★ ${soloDays} / 5 Full Days`
     : `★ ${recap.teamSyncDays} / 5 Team Sync Days`;
 
-  ctx.fillStyle = '#FFF3D1';
+  ctx.fillStyle = '#FDF3D7';
   roundRect(ctx, pillX, 404, pillW, 56, 28);
   ctx.fill();
-  ctx.strokeStyle = '#F2B538';
+  ctx.strokeStyle = '#E8AE38';
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.fillStyle = '#825700';
+  ctx.fillStyle = '#7D5600';
   ctx.font = `800 24px ${FONT_ROUNDED}`;
   ctx.fillText(secondPillText, pillCenterX, 440, 320);
   ctx.textAlign = 'left';
@@ -327,7 +321,7 @@ export function exportRecapPng(state) {
     const y = stampsY + 24 + row * (cardH + rowGap);
     const pal = getParticipantPalette(p);
 
-    drawCeramicCard(ctx, x, y, cardW, cardH, 22, '#FCFBF9', pal.border || '#DDD7CC', 16);
+    drawCeramicCard(ctx, x, y, cardW, cardH, 22, '#FCFBF9', '#E5DFD4', 16);
 
     ctx.fillStyle = pal.color;
     ctx.beginPath();
@@ -361,7 +355,7 @@ export function exportRecapPng(state) {
         let glyph = '';
         let glyphColor = '#FFFFFF';
         if (prog.completed && prog.bonus > 0) {
-          ctx.fillStyle = '#F2B538';
+          ctx.fillStyle = '#E8AE38';
           glyph = '★';
           glyphColor = '#22201D';
         } else if (prog.completed) {
@@ -369,9 +363,9 @@ export function exportRecapPng(state) {
           glyph = '✓';
           glyphColor = '#FFFFFF';
         } else if (prog.count > 0) {
-          ctx.fillStyle = pal.soft;
+          ctx.fillStyle = '#DED7CB';
         } else {
-          ctx.fillStyle = '#E9E5DC';
+          ctx.fillStyle = '#EFECE5';
         }
         roundRect(ctx, cx, ry, cellW, ch, 8);
         ctx.fill();

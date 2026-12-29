@@ -1,7 +1,9 @@
 import {
+  MAX_DAILY_REPS,
   escapeHtml,
   formatDayDate,
   getActiveExercisesForParticipant,
+  getChallengeDayInfo,
   getExerciseProgress,
   getParticipantPalette,
   getPartnerDayGoalsHit,
@@ -15,7 +17,16 @@ import {
 const RING_RADIUS = 30;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
 function spawnFloatChip(anchorEl, text, bgColor, textColor) {
+  if (prefersReducedMotion()) return;
   if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') return;
   const rect = anchorEl.getBoundingClientRect();
   const chip = document.createElement('span');
@@ -28,11 +39,36 @@ function spawnFloatChip(anchorEl, text, bgColor, textColor) {
   chip.style.background = bgColor;
   chip.style.color = textColor;
   chip.style.zIndex = '95';
-  chip.style.boxShadow = '0 4px 12px rgba(44, 37, 32, 0.14)';
+  chip.style.boxShadow = '0 4px 12px rgba(44, 37, 32, 0.16)';
   document.body.appendChild(chip);
   window.setTimeout(() => {
     chip.remove();
   }, 820);
+}
+
+function getExerciseHint(prog) {
+  if (prog.completed) {
+    if (prog.bonus > 0) {
+      return `+${prog.bonus} bonus rep${prog.bonus === 1 ? '' : 's'} above goal`;
+    }
+    return 'Daily goal complete';
+  }
+  const remaining = Math.max(0, (prog.target || 0) - prog.count);
+  return `${remaining} left`;
+}
+
+function getParticipantStatusText(configured, isDone, goalsHit, totalGoals, pct) {
+  if (!configured) return 'Set daily targets to start logging';
+  if (isDone) return 'All daily goals complete!';
+  if (goalsHit > 0) return `${goalsHit} of ${totalGoals} goals hit today`;
+  if (pct > 0) return 'In motion — keep your steady pace';
+  return 'Ready whenever you are';
+}
+
+function getPartnerTabStatusText(configured, isDone, goalsHit, totalGoals) {
+  if (!configured) return 'Setup';
+  if (isDone) return '✓';
+  return `${goalsHit}/${totalGoals}`;
 }
 
 function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
@@ -42,9 +78,10 @@ function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
   const fontSize = completed ? 18 : 13;
 
   return `
-    <svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true" style="flex-shrink:0;">
-      <circle cx="38" cy="38" r="${RING_RADIUS}" fill="${completed ? '#E8F5EC' : 'none'}" stroke="#EFE6DC" stroke-width="7"></circle>
+    <svg data-role="ring-svg" width="76" height="76" viewBox="0 0 76 76" aria-hidden="true" style="flex-shrink:0;">
+      <circle data-role="ring-bg" cx="38" cy="38" r="${RING_RADIUS}" fill="${completed ? '#E8F5EC' : 'none'}" stroke="#EFE6DC" stroke-width="7"></circle>
       <circle
+        data-role="ring-arc"
         cx="38"
         cy="38"
         r="${RING_RADIUS}"
@@ -58,6 +95,7 @@ function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
         class="ring-transition"
       ></circle>
       <text
+        data-role="ring-text"
         x="38"
         y="38"
         text-anchor="middle"
@@ -70,7 +108,37 @@ function buildRingSvg(cappedPct, rawPct, strokeColor, completed) {
   `;
 }
 
-function renderBannerHtml(ctx, activeDay) {
+function buildCardBadgeHtml(prog, animate = false) {
+  const pop = animate ? ' stamp-pop' : '';
+  if (prog.completed && prog.bonus > 0) {
+    return `<span class="bonus-stamp${pop}">+${prog.bonus} bonus</span>`;
+  }
+  if (prog.completed) {
+    return `<span class="hit-stamp${pop}">Goal hit!</span>`;
+  }
+  return '';
+}
+
+function buildDayDotsHtml(state, d) {
+  return (state.participants || []).map(p => {
+    const pal = getParticipantPalette(p);
+    const configured = hasParticipantTargets(p);
+    if (!configured) {
+      return `<span class="day-dot" style="background:transparent;border:1.5px dashed #CBBCAE;" title="${escapeHtml(p.name)}: targets unset"></span>`;
+    }
+    const done = isPartnerDayDone(state, d, p.id);
+    const pct = getPartnerDayPct(state, d, p.id);
+    if (done) {
+      return `<span class="day-dot" style="background:${pal.color};" title="${escapeHtml(p.name)}: Day ${d} complete"></span>`;
+    }
+    if (pct > 0) {
+      return `<span class="day-dot" style="background:${pal.soft};border:1.5px solid ${pal.color};" title="${escapeHtml(p.name)}: ${pct}%"></span>`;
+    }
+    return `<span class="day-dot" style="background:#E2D6CA;" title="${escapeHtml(p.name)}: not started"></span>`;
+  }).join('');
+}
+
+function computeBannerState(ctx, activeDay) {
   const { celebrationBanner, state } = ctx;
 
   if (celebrationBanner) {
@@ -80,24 +148,27 @@ function renderBannerHtml(ctx, activeDay) {
     const sub = typeof celebrationBanner === 'string'
       ? ''
       : (celebrationBanner.sub || celebrationBanner.subtitle || celebrationBanner.message || '');
-
-    return `
+    const showRecap = isDay5Complete(state);
+    const sig = `celebration|${title}|${sub}|${showRecap}`;
+    const html = `
       <div class="celebration-banner banner-slide" role="status" aria-live="polite">
         <div>
           <div class="celebration-banner-title">${escapeHtml(title)}</div>
           ${sub ? `<div class="celebration-banner-sub">${escapeHtml(sub)}</div>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          ${isDay5Complete(state) ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">View 5-Day Recap</button>` : ''}
+          ${showRecap ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">View 5-Day Recap</button>` : ''}
           <button type="button" class="btn btn-soft btn-sm tap-spring" data-action="dismiss-banner">Dismiss</button>
         </div>
       </div>
     `;
+    return { sig, html };
   }
 
   if (isTeamSyncDay(state, activeDay)) {
     const day5Done = activeDay === 5 && isDay5Complete(state);
-    return `
+    const sig = `teamsync|${activeDay}|${day5Done}`;
+    const html = `
       <div class="celebration-banner banner-slide" role="status">
         <div>
           <div class="celebration-banner-title">★ Team Sync Day — Day ${activeDay} complete together!</div>
@@ -106,34 +177,19 @@ function renderBannerHtml(ctx, activeDay) {
         ${day5Done ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">Celebrate in 5-Day Recap</button>` : ''}
       </div>
     `;
+    return { sig, html };
   }
 
-  return '';
-}
-
-function renderUndoHtml(lastUndo) {
-  if (!lastUndo) return '';
-  const desc = lastUndo.label || lastUndo.description || 'Last update saved';
-  return `
-    <div class="undo-bar banner-slide" role="status" aria-live="polite">
-      <span>${escapeHtml(desc)}</span>
-      <button type="button" class="btn btn-soft btn-sm tap-spring" data-action="undo">Undo</button>
-    </div>
-  `;
+  return { sig: 'none', html: '' };
 }
 
 function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
   const prog = getExerciseProgress(state, activeDay, participant.id, ex.key);
   const cardKey = `${activeDay}-${participant.id}-${ex.key}`;
   const isGlowing = glowKey === cardKey;
-  const remaining = Math.max(0, prog.target - prog.count);
   const ringColor = prog.completed ? '#3DA35D' : ex.color;
-
-  const hintText = prog.completed
-    ? (prog.bonus > 0
-      ? `Goal hit with +${prog.bonus} bonus rep${prog.bonus === 1 ? '' : 's'}!`
-      : 'Daily goal complete — extra reps count as bonus!')
-    : `${remaining} more to reach today's goal`;
+  const hintText = getExerciseHint(prog);
+  const drawerId = `custom-drawer-${escapeHtml(cardKey)}`;
 
   return `
     <article
@@ -148,8 +204,7 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
           <div class="exercise-title-row">
             <span aria-hidden="true">${ex.icon}</span>
             <span class="exercise-name">${escapeHtml(ex.label)}</span>
-            ${prog.completed ? `<span class="hit-stamp stamp-pop">Hit! ✓</span>` : ''}
-            ${prog.bonus > 0 ? `<span class="bonus-stamp stamp-pop">+${prog.bonus} bonus</span>` : ''}
+            <span data-role="badge-slot">${buildCardBadgeHtml(prog, false)}</span>
           </div>
           <div class="rep-readout-row" data-readout-wrap="${escapeHtml(cardKey)}">
             <button
@@ -160,12 +215,12 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
               data-exercise="${escapeHtml(ex.key)}"
               data-count="${prog.count}"
               data-label="${escapeHtml(ex.label)}"
-              title="Click to edit exact total"
+              title="Tap to edit exact total"
               aria-label="Edit ${escapeHtml(participant.name)} ${escapeHtml(ex.label)} total, currently ${prog.count}"
-            >${prog.count}</button>
+            ><span data-role="rep-count">${prog.count}</span><span class="rep-edit-icon" aria-hidden="true">&#9998;</span></button>
             <span class="rep-target-label tabular">/ ${prog.target}</span>
           </div>
-          <div class="exercise-hint ${prog.completed ? 'done' : ''}">${escapeHtml(hintText)}</div>
+          <div data-role="exercise-hint" class="exercise-hint ${prog.completed ? 'done' : ''}">${escapeHtml(hintText)}</div>
         </div>
       </div>
 
@@ -179,34 +234,19 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
             data-pid="${escapeHtml(participant.id)}"
             data-exercise="${escapeHtml(ex.key)}"
             data-delta="${step}"
-            data-color="${ex.color}"
+            data-color="${ex.dark}"
             aria-label="Add ${step} ${escapeHtml(ex.label)} for ${escapeHtml(participant.name)}"
           >+${step}</button>
         `).join('')}
 
-        <form
-          class="custom-add-wrap"
-          data-action="custom-add-form"
-          data-pid="${escapeHtml(participant.id)}"
-          data-exercise="${escapeHtml(ex.key)}"
-          data-color="${ex.color}"
-        >
-          <input
-            type="number"
-            min="1"
-            step="1"
-            inputmode="numeric"
-            class="custom-add-input tabular"
-            style="width:82px;min-width:82px;"
-            placeholder="Custom"
-            aria-label="Custom reps to add for ${escapeHtml(participant.name)} ${escapeHtml(ex.label)}"
-          />
-          <button
-            type="submit"
-            class="qa-btn tap-spring"
-            style="background:var(--surface-soft);color:var(--ink);padding:7px 10px;min-width:0;"
-          >Add</button>
-        </form>
+        <button
+          type="button"
+          class="qa-btn qa-btn-custom tap-spring"
+          data-action="toggle-custom"
+          aria-expanded="false"
+          aria-controls="${drawerId}"
+          aria-label="Add custom ${escapeHtml(ex.label)} reps for ${escapeHtml(participant.name)}"
+        >+&hellip;</button>
 
         <button
           type="button"
@@ -215,11 +255,32 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
           data-pid="${escapeHtml(participant.id)}"
           data-exercise="${escapeHtml(ex.key)}"
           data-delta="-1"
-          data-color="#6E6259"
+          data-color="#4F453E"
           ${prog.count <= 0 ? 'disabled' : ''}
           aria-label="Subtract 1 ${escapeHtml(ex.label)} for ${escapeHtml(participant.name)}"
         >&minus;1</button>
       </div>
+
+      <form
+        id="${drawerId}"
+        class="custom-add-drawer hidden"
+        data-action="custom-add-form"
+        data-pid="${escapeHtml(participant.id)}"
+        data-exercise="${escapeHtml(ex.key)}"
+        data-color="${ex.dark}"
+      >
+        <input
+          type="number"
+          min="1"
+          max="${MAX_DAILY_REPS}"
+          step="1"
+          inputmode="numeric"
+          class="custom-add-input text-input tabular"
+          placeholder="Enter reps"
+          aria-label="Custom reps to add for ${escapeHtml(participant.name)} ${escapeHtml(ex.label)}"
+        />
+        <button type="submit" class="btn btn-primary btn-sm tap-spring" style="min-height:44px;padding:8px 16px;">Add</button>
+      </form>
     </article>
   `;
 }
@@ -235,14 +296,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
   const isDone = configured && isPartnerDayDone(state, activeDay, p.id);
   const initial = (p.name || '?').trim().charAt(0).toUpperCase() || '?';
   const mobileHidden = p.id !== activeMobileId ? 'mobile-hidden' : '';
-
-  let statusText = 'Set daily targets to start logging';
-  if (configured) {
-    if (isDone) statusText = 'All daily goals complete!';
-    else if (goalsHit > 0) statusText = `${goalsHit} of ${totalGoals} goals hit today`;
-    else if (pct > 0) statusText = 'In motion — keep your steady pace';
-    else statusText = 'Ready whenever you are';
-  }
+  const statusText = getParticipantStatusText(configured, isDone, goalsHit, totalGoals, pct);
 
   return `
     <section
@@ -255,17 +309,29 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
           <div class="avatar-circle" style="background:${pal.color};" aria-hidden="true">${escapeHtml(initial)}</div>
           <div style="min-width:0;">
             <div class="participant-name">${escapeHtml(p.name)}</div>
-            <div class="participant-status">${escapeHtml(statusText)}</div>
+            <div data-role="participant-status" class="participant-status">${escapeHtml(statusText)}</div>
           </div>
         </div>
-        <span class="goals-badge tabular" style="color:${isDone ? 'var(--complete-dark)' : pal.dark};border-color:${isDone ? '#B7DEC2' : pal.border};">
+        <span
+          data-role="goals-badge"
+          class="goals-badge tabular"
+          style="color:${isDone ? 'var(--complete-dark)' : pal.dark};border-color:${isDone ? '#B7DEC2' : pal.border};"
+        >
           ${configured ? (isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`) : 'Setup'}
         </span>
       </div>
 
       ${configured ? `
-        <div class="progress-track" aria-label="${escapeHtml(p.name)} Day ${activeDay} progress: ${pct}%">
-          <div class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#3DA35D' : pal.color};"></div>
+        <div
+          data-role="progress-track"
+          class="progress-track"
+          role="progressbar"
+          aria-label="${escapeHtml(p.name)} Day ${activeDay} progress"
+          aria-valuenow="${pct}"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <div data-role="progress-fill" class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#3DA35D' : pal.color};"></div>
         </div>
         <div class="stack-sm">
           ${activeExercises.map(ex => renderExerciseCard(state, activeDay, p, ex, glowKey)).join('')}
@@ -288,32 +354,182 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
   `;
 }
 
+export function patchTrackerView(container, ctx, meta = {}) {
+  const { state, activeDay, glowKey } = ctx;
+  const { participantId, exercise, prevCompleted = false, prevBonus = 0, autoFilledStartDate = false } = meta;
+  if (!participantId || !exercise) return false;
+
+  const participant = (state.participants || []).find(p => p.id === participantId);
+  if (!participant) return false;
+  const activeExercises = getActiveExercisesForParticipant(participant);
+  const exMeta = activeExercises.find(e => e.key === exercise);
+  if (!exMeta) return false;
+
+  const cardKey = `${activeDay}-${participantId}-${exercise}`;
+  const card = container.querySelector(`.exercise-card[data-card-key="${CSS.escape(cardKey)}"]`);
+  const col = container.querySelector(`.participant-col[data-participant-id="${CSS.escape(participantId)}"]`);
+  if (!card || !col) return false;
+
+  const prog = getExerciseProgress(state, activeDay, participantId, exercise);
+  const ringColor = prog.completed ? '#3DA35D' : exMeta.color;
+  const offset = RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, prog.cappedPct)) / 100);
+
+  // 1. Update card completion & glow
+  card.classList.toggle('is-complete', prog.completed);
+  card.classList.remove('card-glow');
+  if (glowKey === cardKey) {
+    void card.offsetWidth;
+    card.classList.add('card-glow');
+  }
+
+  // 2. Update SVG ring smoothly (CSS transitions fire!)
+  const ringBg = card.querySelector('[data-role="ring-bg"]');
+  const ringArc = card.querySelector('[data-role="ring-arc"]');
+  const ringText = card.querySelector('[data-role="ring-text"]');
+  if (ringBg) ringBg.setAttribute('fill', prog.completed ? '#E8F5EC' : 'none');
+  if (ringArc) {
+    ringArc.setAttribute('stroke', ringColor);
+    ringArc.setAttribute('stroke-dashoffset', offset.toFixed(2));
+  }
+  if (ringText) {
+    ringText.textContent = prog.completed ? '✓' : `${prog.pct}%`;
+    ringText.setAttribute('font-size', prog.completed ? '18' : '13');
+    ringText.setAttribute('fill', prog.completed ? '#287542' : '#2C2520');
+  }
+
+  // 3. Update single-slot badge (animate ONLY when newly appearing or upgrading)
+  const badgeSlot = card.querySelector('[data-role="badge-slot"]');
+  if (badgeSlot) {
+    const newlyCompleted = !prevCompleted && prog.completed;
+    const newlyBonus = prog.completed && prog.bonus > 0 && prevBonus === 0;
+    badgeSlot.innerHTML = buildCardBadgeHtml(prog, newlyCompleted || newlyBonus);
+  }
+
+  // 4. Update count trigger, hint, and -1 disabled state
+  const editBtn = card.querySelector('[data-action="start-edit"]');
+  const countSpan = card.querySelector('[data-role="rep-count"]');
+  if (countSpan) countSpan.textContent = String(prog.count);
+  if (editBtn) {
+    editBtn.dataset.count = String(prog.count);
+    editBtn.setAttribute('aria-label', `Edit ${participant.name} ${exMeta.label} total, currently ${prog.count}`);
+  }
+  const hintEl = card.querySelector('[data-role="exercise-hint"]');
+  if (hintEl) {
+    hintEl.textContent = getExerciseHint(prog);
+    hintEl.classList.toggle('done', prog.completed);
+  }
+  const minusBtn = card.querySelector('[data-action="quick-add"][data-delta="-1"]');
+  if (minusBtn) minusBtn.disabled = prog.count <= 0;
+
+  // 5. Update participant column header, badge, and progress bar
+  const pal = getParticipantPalette(participant);
+  const totalGoals = activeExercises.length;
+  const pct = getPartnerDayPct(state, activeDay, participantId);
+  const goalsHit = getPartnerDayGoalsHit(state, activeDay, participantId);
+  const isDone = isPartnerDayDone(state, activeDay, participantId);
+
+  const statusEl = col.querySelector('[data-role="participant-status"]');
+  if (statusEl) statusEl.textContent = getParticipantStatusText(true, isDone, goalsHit, totalGoals, pct);
+
+  const goalsBadge = col.querySelector('[data-role="goals-badge"]');
+  if (goalsBadge) {
+    goalsBadge.textContent = isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`;
+    goalsBadge.style.color = isDone ? 'var(--complete-dark)' : pal.dark;
+    goalsBadge.style.borderColor = isDone ? '#B7DEC2' : pal.border;
+  }
+
+  const progTrack = col.querySelector('[data-role="progress-track"]');
+  const progFill = col.querySelector('[data-role="progress-fill"]');
+  if (progTrack) progTrack.setAttribute('aria-valuenow', String(pct));
+  if (progFill) {
+    progFill.style.width = `${pct}%`;
+    progFill.style.background = isDone ? '#3DA35D' : pal.color;
+  }
+
+  // 6. Update mobile partner tab status
+  const mobileTabStatus = container.querySelector(`.partner-tab-btn[data-pid="${CSS.escape(participantId)}"] [data-role="tab-status"]`);
+  if (mobileTabStatus) {
+    mobileTabStatus.textContent = getPartnerTabStatusText(true, isDone, goalsHit, totalGoals);
+  }
+
+  // 7. Update active day pill dots & sync star (and dates if autoFilledStartDate changed)
+  const dayPill = container.querySelector(`.day-pill[data-day="${activeDay}"]`);
+  if (dayPill) {
+    const dotsWrap = dayPill.querySelector('.day-dots');
+    if (dotsWrap) dotsWrap.innerHTML = buildDayDotsHtml(state, activeDay);
+    const labelWrap = dayPill.querySelector('.day-pill-label');
+    if (labelWrap) {
+      const syncDay = isTeamSyncDay(state, activeDay);
+      const existingStar = labelWrap.querySelector('.sync-star');
+      if (syncDay && !existingStar) {
+        const star = document.createElement('span');
+        star.className = 'sync-star';
+        star.setAttribute('aria-label', 'Team Sync Day');
+        star.title = 'Team Sync Day';
+        star.textContent = '★';
+        labelWrap.appendChild(star);
+      } else if (!syncDay && existingStar) {
+        existingStar.remove();
+      }
+    }
+  }
+
+  if (autoFilledStartDate) {
+    const dayInfo = getChallengeDayInfo(state.startDate);
+    for (let d = 1; d <= 5; d += 1) {
+      const pill = container.querySelector(`.day-pill[data-day="${d}"]`);
+      if (!pill) continue;
+      const dateStr = formatDayDate(state.startDate, d);
+      let dateEl = pill.querySelector('.day-pill-date');
+      if (dateStr) {
+        if (!dateEl) {
+          dateEl = document.createElement('span');
+          dateEl.className = 'day-pill-date';
+          const dots = pill.querySelector('.day-dots');
+          pill.insertBefore(dateEl, dots || null);
+        }
+        dateEl.textContent = dateStr;
+      } else if (dateEl) {
+        dateEl.remove();
+      }
+      const existingToday = pill.querySelector('.day-pill-today');
+      if (dayInfo.todayDay === d && !existingToday) {
+        const tag = document.createElement('span');
+        tag.className = 'day-pill-today';
+        tag.textContent = 'Today';
+        const label = pill.querySelector('.day-pill-label');
+        label?.insertAdjacentElement('afterend', tag);
+      } else if (dayInfo.todayDay !== d && existingToday) {
+        existingToday.remove();
+      }
+    }
+  }
+
+  // 8. Update banner slot ONLY if banner content changed (avoids re-sliding banner)
+  const bannerSlot = container.querySelector('[data-banner-slot]');
+  if (bannerSlot) {
+    const nextBanner = computeBannerState(ctx, activeDay);
+    if (bannerSlot.dataset.bannerSig !== nextBanner.sig) {
+      bannerSlot.dataset.bannerSig = nextBanner.sig;
+      bannerSlot.innerHTML = nextBanner.html;
+    }
+  }
+
+  return true;
+}
+
 export function renderTrackerView(container, ctx) {
   const { state, activeDay } = ctx;
   const participants = state.participants || [];
   const activeMobileId = participants.some(p => p.id === ctx.activeMobileParticipantId)
     ? ctx.activeMobileParticipantId
     : (participants[0]?.id || '');
+  const dayInfo = getChallengeDayInfo(state.startDate);
 
   const dayPillsHtml = [1, 2, 3, 4, 5].map(d => {
     const dateLabel = formatDayDate(state.startDate, d);
     const syncDay = isTeamSyncDay(state, d);
-    const dotsHtml = participants.map(p => {
-      const pal = getParticipantPalette(p);
-      const configured = hasParticipantTargets(p);
-      if (!configured) {
-        return `<span class="day-dot" style="background:transparent;border:1.5px dashed #CBBCAE;" title="${escapeHtml(p.name)}: targets unset"></span>`;
-      }
-      const done = isPartnerDayDone(state, d, p.id);
-      const pct = getPartnerDayPct(state, d, p.id);
-      if (done) {
-        return `<span class="day-dot" style="background:${pal.color};" title="${escapeHtml(p.name)}: Day ${d} complete"></span>`;
-      }
-      if (pct > 0) {
-        return `<span class="day-dot" style="background:${pal.soft};border:1.5px solid ${pal.color};" title="${escapeHtml(p.name)}: ${pct}%"></span>`;
-      }
-      return `<span class="day-dot" style="background:#E2D6CA;" title="${escapeHtml(p.name)}: not started"></span>`;
-    }).join('');
+    const isToday = dayInfo.todayDay === d;
 
     return `
       <button
@@ -327,8 +543,9 @@ export function renderTrackerView(container, ctx) {
           Day ${d}
           ${syncDay ? `<span class="sync-star" aria-label="Team Sync Day" title="Team Sync Day">★</span>` : ''}
         </span>
+        ${isToday ? `<span class="day-pill-today">Today</span>` : ''}
         ${dateLabel ? `<span class="day-pill-date">${escapeHtml(dateLabel)}</span>` : ''}
-        <span class="day-dots" aria-hidden="true">${dotsHtml}</span>
+        <span class="day-dots" aria-hidden="true">${buildDayDotsHtml(state, d)}</span>
       </button>
     `;
   }).join('');
@@ -336,10 +553,11 @@ export function renderTrackerView(container, ctx) {
   const mobileTabsHtml = participants.map(p => {
     const pal = getParticipantPalette(p);
     const active = p.id === activeMobileId;
-    const configured = hasParticipantTargets(p);
+    const totalGoals = getActiveExercisesForParticipant(p).length;
+    const configured = totalGoals > 0;
+    const goalsHit = configured ? getPartnerDayGoalsHit(state, activeDay, p.id) : 0;
     const done = configured && isPartnerDayDone(state, activeDay, p.id);
-    const pct = configured ? getPartnerDayPct(state, activeDay, p.id) : 0;
-    const badge = !configured ? '' : (done ? ' ✓' : ` · ${pct}%`);
+    const statusLabel = getPartnerTabStatusText(configured, done, goalsHit, totalGoals);
 
     return `
       <button
@@ -349,50 +567,31 @@ export function renderTrackerView(container, ctx) {
         data-action="select-mobile-participant"
         data-pid="${escapeHtml(p.id)}"
         aria-pressed="${active ? 'true' : 'false'}"
-      >${escapeHtml(p.name)}${badge}</button>
-    `;
-  }).join('');
-
-  const cheerStripHtml = participants.map(p => {
-    const pal = getParticipantPalette(p);
-    const totalGoals = getActiveExercisesForParticipant(p).length;
-    const configured = totalGoals > 0;
-    const goalsHit = configured ? getPartnerDayGoalsHit(state, activeDay, p.id) : 0;
-    const done = configured && isPartnerDayDone(state, activeDay, p.id);
-    return `
-      <button
-        type="button"
-        class="cheer-chip tap-spring"
-        style="border-color:${done ? '#B7DEC2' : pal.border};background:${done ? 'var(--complete-soft)' : pal.soft};color:${done ? 'var(--complete-dark)' : pal.dark};"
-        data-action="select-mobile-participant"
-        data-pid="${escapeHtml(p.id)}"
       >
-        <span style="width:8px;height:8px;border-radius:50%;background:${pal.color};flex-shrink:0;"></span>
+        <span class="partner-tab-dot" style="background:${pal.color};" aria-hidden="true"></span>
         <span>${escapeHtml(p.name)}</span>
-        <span class="tabular" style="opacity:0.85;">${configured ? (done ? `${totalGoals}/${totalGoals} ★` : `${goalsHit}/${totalGoals}`) : 'Setup'}</span>
+        <span data-role="tab-status" class="partner-tab-status tabular" style="color:${done ? 'var(--complete-dark)' : 'inherit'};">${escapeHtml(statusLabel)}</span>
       </button>
     `;
   }).join('');
 
+  const banner = computeBannerState(ctx, activeDay);
+
   container.innerHTML = `
     <div class="stack-lg">
+      <h1 class="sr-only">Daily Log &mdash; Day ${activeDay}</h1>
+
       <div class="tracker-top-row">
         <div class="day-strip" role="group" aria-label="Select challenge day">
           ${dayPillsHtml}
         </div>
-        <button type="button" class="btn btn-soft btn-sm tap-spring" data-action="go-recap">5-Day Recap &rarr;</button>
       </div>
 
-      ${renderBannerHtml(ctx, activeDay)}
-      ${renderUndoHtml(ctx.lastUndo)}
+      <div data-banner-slot data-banner-sig="${escapeHtml(banner.sig)}">${banner.html}</div>
 
       <div class="mobile-switcher">
-        <div class="partner-tabs-scroll" role="tablist" aria-label="Switch participant">
+        <div class="partner-tabs-scroll" role="group" aria-label="Switch participant">
           ${mobileTabsHtml}
-        </div>
-        <div class="cheer-strip" aria-label="Everyone's Day ${activeDay} progress">
-          <span style="font-weight:700;color:var(--muted);">Everyone&rsquo;s Day ${activeDay}:</span>
-          ${cheerStripHtml}
         </div>
       </div>
 
@@ -435,8 +634,17 @@ export function renderTrackerView(container, ctx) {
       return;
     }
 
-    if (action === 'undo') {
-      if (ctx.onUndo) ctx.onUndo();
+    if (action === 'toggle-custom') {
+      const card = target.closest('.exercise-card');
+      const drawer = card?.querySelector('.custom-add-drawer');
+      if (!drawer) return;
+      const willOpen = drawer.classList.contains('hidden');
+      drawer.classList.toggle('hidden', !willOpen);
+      target.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) {
+        const input = drawer.querySelector('.custom-add-input');
+        input?.focus();
+      }
       return;
     }
 
@@ -479,6 +687,7 @@ export function renderTrackerView(container, ctx) {
       const input = document.createElement('input');
       input.type = 'number';
       input.min = '0';
+      input.max = String(MAX_DAILY_REPS);
       input.step = '1';
       input.inputMode = 'numeric';
       input.className = 'inline-total-input tabular';
@@ -498,9 +707,24 @@ export function renderTrackerView(container, ctx) {
       const commit = () => {
         if (done) return;
         done = true;
+        if (input.validity?.badInput) {
+          if (ctx.onToast) ctx.onToast('Please enter a valid whole number.', 'error');
+          input.replaceWith(target);
+          return;
+        }
         const raw = input.value.trim();
-        const parsed = raw === '' ? currentVal : Math.max(0, Math.floor(Number(raw)));
-        if (!Number.isFinite(parsed) || parsed === currentVal) {
+        if (raw === '') {
+          input.replaceWith(target);
+          return;
+        }
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < 0 || num > MAX_DAILY_REPS) {
+          if (ctx.onToast) ctx.onToast(`Enter a whole number between 0 and ${MAX_DAILY_REPS.toLocaleString()}.`, 'error');
+          input.replaceWith(target);
+          return;
+        }
+        const parsed = Math.floor(num);
+        if (parsed === currentVal) {
           input.replaceWith(target);
           return;
         }
@@ -528,6 +752,19 @@ export function renderTrackerView(container, ctx) {
     }
   };
 
+  container.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      const drawer = e.target.closest?.('.custom-add-drawer');
+      if (drawer && !drawer.classList.contains('hidden')) {
+        e.preventDefault();
+        drawer.classList.add('hidden');
+        const toggleBtn = drawer.closest('.exercise-card')?.querySelector('[data-action="toggle-custom"]');
+        toggleBtn?.setAttribute('aria-expanded', 'false');
+        toggleBtn?.focus();
+      }
+    }
+  };
+
   container.onsubmit = (e) => {
     const form = e.target.closest('form[data-action="custom-add-form"]');
     if (!form || !container.contains(form)) return;
@@ -535,9 +772,17 @@ export function renderTrackerView(container, ctx) {
     const input = form.querySelector('.custom-add-input');
     const submitBtn = form.querySelector('button[type="submit"]');
     if (!input) return;
+
+    if (input.validity?.badInput) {
+      if (ctx.onToast) ctx.onToast('Please enter a valid whole number.', 'error');
+      input.focus();
+      return;
+    }
     const raw = input.value.trim();
-    const delta = Math.floor(Number(raw));
-    if (!raw || !Number.isFinite(delta) || delta <= 0) {
+    const num = Number(raw);
+    const delta = Math.floor(num);
+    if (!raw || !Number.isFinite(num) || delta < 1 || delta > MAX_DAILY_REPS) {
+      if (ctx.onToast) ctx.onToast(`Enter a whole number between 1 and ${MAX_DAILY_REPS.toLocaleString()}.`, 'error');
       input.focus();
       return;
     }
@@ -545,9 +790,12 @@ export function renderTrackerView(container, ctx) {
     const pid = form.dataset.pid;
     const exercise = form.dataset.exercise;
     const color = form.dataset.color || '#2C2520';
+    const toggleBtn = form.closest('.exercise-card')?.querySelector('[data-action="toggle-custom"]');
 
-    spawnFloatChip(submitBtn || input, `+${delta}`, color, '#FFFFFF');
+    spawnFloatChip(toggleBtn || submitBtn || input, `+${delta}`, color, '#FFFFFF');
     input.value = '';
+    form.classList.add('hidden');
+    toggleBtn?.setAttribute('aria-expanded', 'false');
 
     if (ctx.onUpdateReps) {
       ctx.onUpdateReps({
@@ -555,7 +803,7 @@ export function renderTrackerView(container, ctx) {
         participantId: pid,
         exercise,
         delta,
-        anchorEl: submitBtn || input
+        anchorEl: toggleBtn || submitBtn || input
       });
     }
   };

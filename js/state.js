@@ -3,9 +3,9 @@ import { APP_CONFIG } from './config.js';
 export const MAX_DAILY_REPS = 9999;
 
 export const EXERCISES = [
-  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#E63946', soft: '#FDE8EA', dark: '#B01E2B', icon: '💪' },
-  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#3A86FF', soft: '#E6F0FF', dark: '#1456C2', icon: '🙌' },
-  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#E09F00', soft: '#FFF2CC', dark: '#7D5600', icon: '🔥' }
+  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#3B76B8', soft: '#E7F0FA', dark: '#235287', icon: '💪' },
+  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#8B63B0', soft: '#F2ECF8', dark: '#5E3C7F', icon: '🙌' },
+  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#D98E14', soft: '#FCF1DB', dark: '#855505', icon: '🔥' }
 ];
 
 export function renderExerciseIcon(key, size = 24) {
@@ -28,12 +28,12 @@ export function renderExerciseIcon(key, size = 24) {
 }
 
 export const PARTICIPANT_PALETTE = [
-  { name: 'Crimson Pop', color: '#E63946', soft: '#FDE8EA', border: '#16261E', dark: '#B01E2B' },
-  { name: 'Electric Azure', color: '#3A86FF', soft: '#E6F0FF', border: '#16261E', dark: '#1456C2' },
-  { name: 'Marigold Sun', color: '#E09F00', soft: '#FFF2CC', border: '#16261E', dark: '#7D5600' },
-  { name: 'Emerald Leaf', color: '#2B9348', soft: '#E3F6E8', border: '#16261E', dark: '#1D6B33' },
-  { name: 'Berry Plum', color: '#9B5DE5', soft: '#F3ECFD', border: '#16261E', dark: '#6229B0' },
-  { name: 'Tangerine Pop', color: '#F77F00', soft: '#FFF0E0', border: '#16261E', dark: '#A65200' }
+  { name: 'Terracotta', color: '#E85D3F', soft: '#FCE8E2', border: '#F2C6BA', dark: '#A8341C' },
+  { name: 'Ceramic Teal', color: '#1F8A70', soft: '#E2F3EE', border: '#B2DDD1', dark: '#146350' },
+  { name: 'Clay Rose', color: '#C95B7A', soft: '#FAEBF0', border: '#E8C0CC', dark: '#8F314D' },
+  { name: 'Olive Sage', color: '#6B8E4E', soft: '#EEF5E8', border: '#C6DAB5', dark: '#426029' },
+  { name: 'Burnt Sienna', color: '#B85D3B', soft: '#F8EBE5', border: '#E3C3B5', dark: '#853B1F' },
+  { name: 'Charcoal Slate', color: '#4F5D6B', soft: '#ECEFF2', border: '#C5CDD6', dark: '#313C47' }
 ];
 
 export const STORAGE_KEYS = {

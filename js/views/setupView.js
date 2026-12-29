@@ -15,7 +15,7 @@ import {
   isValidSheetId
 } from '../sheetsSync.js';
 
-const LIGHT_AVATAR_COLORS = new Set(['#F2B538', '#E09619', '#D98E14']);
+const LIGHT_AVATAR_COLORS = new Set(['#F0A892', '#E07356', '#F5C4B5']);
 
 function parseTargetInput(raw, badInput = false) {
   if (badInput) {
@@ -46,7 +46,7 @@ function parseTargetInput(raw, badInput = false) {
 function renderSheetFooterCard({ busy }) {
   return `
     <section class="setup-sheet-footer" aria-label="Google Sheet and Account">
-      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--complete-dark);">
+      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--ink-soft);">
         <span aria-hidden="true">&#10003;</span>
         <span>Google Sheet connected</span>
       </div>
@@ -138,7 +138,7 @@ export function renderSetupView(container, ctx) {
       const pal = getParticipantPalette(p);
       const avatarTextColor = LIGHT_AVATAR_COLORS.has(String(pal.color || '').toUpperCase())
         ? 'var(--ink)'
-        : '#FFFFFF';
+        : '#FCFBF9';
       const initial = (p.name.trim()[0] || '?').toUpperCase();
       const activeCount = getActiveExercisesForParticipant(p).length;
       const configured = hasParticipantTargets(p);
@@ -178,7 +178,7 @@ export function renderSetupView(container, ctx) {
         <article
           class="setup-participant-card"
           data-participant-card="${escapeHtml(p.id)}"
-          style="background:${pal.soft};border-color:${pal.border || 'var(--border)'};"
+          style="background:var(--surface);border-color:var(--border);"
         >
           <div class="participant-header">
             <div class="participant-identity" style="flex:1;min-width:0;">
@@ -211,7 +211,7 @@ export function renderSetupView(container, ctx) {
           <div class="target-inputs-grid">
             ${inputsHtml}
           </div>
-          <div class="section-sub" style="margin:0;color:${configured ? pal.dark : 'var(--muted)'};">
+          <div class="section-sub" style="margin:0;color:${configured ? 'var(--ink-soft)' : 'var(--muted)'};">
             ${escapeHtml(statusSubtitle)}
           </div>
         </article>

@@ -23,6 +23,7 @@ import {
   loadEnvConfig,
   loadEnvState,
   removeParticipant,
+  renderExerciseIcon,
   saveEnvConfig,
   saveEnvState,
   setRepCount
@@ -297,21 +298,20 @@ function buildTrackerContext() {
 
 function renderSignInGate() {
   const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
-  const names = formatParticipantNamesList(state.participants);
   const hasSheet = isValidSheetId(getActiveSheetId());
   const btnLabel = provisioning
     ? (hasSheet ? 'Signing in…' : 'Setting up your Sheet…')
     : (hasSheet ? 'Sign in with Google' : 'Sign in with Google & Set Up Sheet');
 
+  const iconsHtml = EXERCISES.map(ex => renderExerciseIcon(ex.key, 28)).join('');
+
   dom.main.innerHTML = `
-    <div style="max-width:520px;margin:28px auto;">
-      <section class="card stack-md" style="text-align:center;padding:34px 28px;align-items:center;">
-        <span class="recap-eyebrow" style="color:var(--muted);">Fitness 4 Fun</span>
-        <h1 class="section-heading" style="font-size:clamp(26px, 4.5vw, 32px);line-height:1.15;">
-          ${escapeHtml(challenge)}
-        </h1>
-        <p class="section-sub" style="max-width:410px;font-size:14px;margin:0;">
-          Sign in with Google to view the shared 5-day sheet for ${escapeHtml(names)}, set your daily targets, and track Pushups, Pullups &amp; Squats together.
+    <div style="max-width:400px;margin:40px auto;">
+      <section class="card stack-md" style="text-align:center;padding:32px 24px;align-items:center;">
+        <h1 class="sr-only">${escapeHtml(challenge)}</h1>
+        <div style="display:inline-flex;align-items:center;gap:12px;">${iconsHtml}</div>
+        <p class="section-sub" style="margin:0;font-size:15px;color:var(--ink-soft);">
+          Sign in to log your 5-day progress.
         </p>
         <div style="margin-top:6px;">
           <button

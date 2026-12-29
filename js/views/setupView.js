@@ -7,7 +7,8 @@ import {
   getActiveExercisesForParticipant,
   getParticipantPalette,
   hasAnyConfiguredParticipant,
-  hasParticipantTargets
+  hasParticipantTargets,
+  renderExerciseIcon
 } from '../state.js';
 import {
   isSignedIn,
@@ -153,7 +154,7 @@ export function renderSetupView(container, ctx) {
         return `
           <div>
             <label class="field-label" for="target-${escapeHtml(p.id)}-${ex.key}" style="color:${ex.dark};">
-              ${ex.icon} ${ex.label}
+              <span style="display:inline-flex;align-items:center;gap:6px;">${renderExerciseIcon(ex.key, 22)}<span>${ex.label}</span></span>
             </label>
             <input
               id="target-${escapeHtml(p.id)}-${ex.key}"

@@ -6,6 +6,9 @@ import {
   getParticipantPalette
 } from './state.js';
 
+const FONT_SANS = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+const FONT_DISPLAY = "'Fraunces', Georgia, serif";
+
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -48,20 +51,20 @@ export function exportRecapPng(state) {
   roundRect(ctx, 84, 88, 390, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#C0422A';
-  ctx.font = 'bold 21px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `bold 21px ${FONT_SANS}`;
   ctx.fillText('FITNESS 4 FUN · 5-DAY RECAP', 112, 120, 340);
 
   // Title (with maxWidth to prevent right-edge clipping)
   const cardTitle = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
   ctx.fillStyle = '#2C2520';
   ctx.font = cardTitle.length > 26
-    ? 'bold 42px Georgia, serif'
-    : 'bold 54px Georgia, serif';
+    ? `bold 42px ${FONT_DISPLAY}`
+    : `bold 54px ${FONT_DISPLAY}`;
   ctx.fillText(cardTitle, 84, 210, W - 168);
 
   // Subtitle names
   ctx.fillStyle = '#6E6259';
-  ctx.font = '600 27px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `600 27px ${FONT_SANS}`;
   ctx.fillText(formatParticipantNamesList(state.participants), 84, 256, W - 168);
 
   // Hero stat card
@@ -73,11 +76,11 @@ export function exportRecapPng(state) {
   ctx.stroke();
 
   ctx.fillStyle = '#2C2520';
-  ctx.font = '800 80px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `800 80px ${FONT_SANS}`;
   ctx.fillText(recap.combinedReps.toLocaleString(), 124, 398, 450);
 
   ctx.fillStyle = '#6E6259';
-  ctx.font = '700 24px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `700 24px ${FONT_SANS}`;
   ctx.fillText(
     recap.configuredCount === 1 ? 'TOTAL REPS COMPLETED' : 'TOTAL REPS TOGETHER',
     124,
@@ -94,7 +97,7 @@ export function exportRecapPng(state) {
   roundRect(ctx, pillX, 334, pillW, 56, 28);
   ctx.fill();
   ctx.fillStyle = '#287542';
-  ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `bold 24px ${FONT_SANS}`;
   ctx.textAlign = 'center';
   ctx.fillText(`${recap.combinedPct}% of 5-Day Goal`, pillCenterX, 370, 320);
 
@@ -109,8 +112,8 @@ export function exportRecapPng(state) {
   ctx.fillStyle = '#FFF5DA';
   roundRect(ctx, pillX, 406, pillW, 56, 28);
   ctx.fill();
-  ctx.fillStyle = '#8C5B05';
-  ctx.font = 'bold 24px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#8A5C00';
+  ctx.font = `bold 24px ${FONT_SANS}`;
   ctx.fillText(secondPillText, pillCenterX, 442, 320);
   ctx.textAlign = 'left';
 
@@ -121,51 +124,55 @@ export function exportRecapPng(state) {
   });
   if (shownExercises.length === 0) shownExercises = EXERCISES;
 
-  // Exercise breakdown header + compact participant color legend
+  // Exercise breakdown header + compact participant color legend (never colliding with header)
   ctx.fillStyle = '#2C2520';
-  ctx.font = 'bold 30px Georgia, serif';
+  ctx.font = `bold 30px ${FONT_DISPLAY}`;
   ctx.fillText('Movement Breakdown', 84, 574);
 
   let legendX = W - 84;
   ctx.textAlign = 'right';
-  ctx.font = '700 20px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `700 18px ${FONT_SANS}`;
   const legendItems = state.participants.slice(0, 4).slice().reverse();
-  legendItems.forEach(p => {
-    const label = p.name.length > 12 ? `${p.name.slice(0, 11)}…` : p.name;
+  for (let i = 0; i < legendItems.length; i += 1) {
+    const p = legendItems[i];
+    const label = p.name.length > 9 ? `${p.name.slice(0, 8)}…` : p.name;
     const textW = ctx.measureText(label).width;
+    const itemLeft = legendX - textW - 22;
+    if (itemLeft < 420) break;
     ctx.fillStyle = '#4F453E';
     ctx.fillText(label, legendX, 572);
     ctx.fillStyle = getParticipantPalette(p).color;
     ctx.beginPath();
-    ctx.arc(legendX - textW - 14, 565, 7, 0, Math.PI * 2);
+    ctx.arc(legendX - textW - 12, 566, 6, 0, Math.PI * 2);
     ctx.fill();
-    legendX -= textW + 38;
-  });
+    legendX = itemLeft - 14;
+  }
   ctx.textAlign = 'left';
 
+  const breakdownStep = 104;
   shownExercises.forEach((ex, i) => {
-    const y = 604 + i * 112;
+    const y = 604 + i * breakdownStep;
     ctx.fillStyle = '#FFFFFF';
-    roundRect(ctx, 84, y, W - 168, 92, 22);
+    roundRect(ctx, 84, y, W - 168, 86, 22);
     ctx.fill();
     ctx.strokeStyle = '#EADFD4';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = '#2C2520';
-    ctx.font = '800 26px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText(ex.label, 118, y + 39);
+    ctx.font = `800 25px ${FONT_SANS}`;
+    ctx.fillText(ex.label, 118, y + 37);
 
     const exTotal = recap.exerciseTotals[ex.key];
-    ctx.font = '800 27px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = `800 26px ${FONT_SANS}`;
     ctx.textAlign = 'right';
-    ctx.fillText(`${exTotal.toLocaleString()} reps`, W - 118, y + 39);
+    ctx.fillText(`${exTotal.toLocaleString()} reps`, W - 118, y + 37);
     ctx.textAlign = 'left';
 
     const barX = 118;
-    const barY = y + 57;
+    const barY = y + 53;
     const barW = W - 236;
-    const barH = 16;
+    const barH = 15;
     ctx.fillStyle = '#F0E6DC';
     roundRect(ctx, barX, barY, barW, barH, 8);
     ctx.fill();
@@ -188,16 +195,16 @@ export function exportRecapPng(state) {
     }
   });
 
-  // Compact stamp summary section (dynamically positioned after breakdown)
-  const stampsY = 604 + shownExercises.length * 112 + 40;
+  // Compact stamp summary section (dynamically positioned with safe footer clearance)
+  const stampsY = 604 + shownExercises.length * breakdownStep + 34;
   ctx.fillStyle = '#2C2520';
-  ctx.font = 'bold 30px Georgia, serif';
+  ctx.font = `bold 30px ${FONT_DISPLAY}`;
   ctx.fillText('Consistency Stamps (Days 1–5)', 84, stampsY);
 
   const extraCount = Math.max(0, state.participants.length - 4);
   if (extraCount > 0) {
     ctx.fillStyle = '#6E6259';
-    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.font = `600 20px ${FONT_SANS}`;
     ctx.textAlign = 'right';
     ctx.fillText(`+${extraCount} more in app`, W - 84, stampsY);
     ctx.textAlign = 'left';
@@ -206,14 +213,15 @@ export function exportRecapPng(state) {
   const displayParticipants = state.participants.slice(0, 4);
   const cols = displayParticipants.length === 1 ? 1 : 2;
   const cardGap = 24;
+  const rowGap = displayParticipants.length > 2 ? 12 : 16;
   const cardW = (W - 168 - (cols - 1) * cardGap) / cols;
-  const cardH = displayParticipants.length > 2 ? 126 : 196;
+  const cardH = displayParticipants.length > 2 ? 114 : 196;
 
   displayParticipants.forEach((p, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
     const x = 84 + col * (cardW + cardGap);
-    const y = stampsY + 24 + row * (cardH + 16);
+    const y = stampsY + 24 + row * (cardH + rowGap);
     const pal = getParticipantPalette(p);
 
     ctx.fillStyle = '#FFFFFF';
@@ -225,37 +233,43 @@ export function exportRecapPng(state) {
 
     ctx.fillStyle = pal.color;
     ctx.beginPath();
-    ctx.arc(x + 30, y + 32, 11, 0, Math.PI * 2);
+    ctx.arc(x + 30, y + 30, 10, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#2C2520';
-    ctx.font = '800 22px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText(p.name, x + 52, y + 40, cardW - 68);
+    ctx.font = `800 21px ${FONT_SANS}`;
+    ctx.fillText(p.name, x + 50, y + 37, cardW - 66);
 
-    const gridTop = y + (displayParticipants.length > 2 ? 54 : 62);
+    const gridTop = y + (displayParticipants.length > 2 ? 49 : 62);
     const rowStep = displayParticipants.length > 2
-      ? Math.floor(62 / Math.max(1, shownExercises.length))
+      ? Math.floor(56 / Math.max(1, shownExercises.length))
       : 38;
     const labelOffset = 82;
     const cellGap = 8;
     const cellW = Math.min(54, (cardW - labelOffset - 22 - cellGap * 4) / 5);
-    const ch = displayParticipants.length > 2 ? Math.max(11, rowStep - 6) : 28;
+    const ch = displayParticipants.length > 2 ? Math.max(11, rowStep - 5) : 28;
 
     shownExercises.forEach((ex, rIdx) => {
       const ry = gridTop + rIdx * rowStep;
       ctx.fillStyle = '#6E6259';
       ctx.font = displayParticipants.length > 2
-        ? '600 14px -apple-system, BlinkMacSystemFont, sans-serif'
-        : '600 17px -apple-system, BlinkMacSystemFont, sans-serif';
+        ? `600 14px ${FONT_SANS}`
+        : `600 17px ${FONT_SANS}`;
       ctx.fillText(ex.shortLabel || ex.label.slice(0, 5), x + 20, ry + ch / 2 + 5, 58);
 
       for (let d = 1; d <= 5; d += 1) {
         const prog = getExerciseProgress(state, d, p.id, ex.key);
         const cx = x + labelOffset + (d - 1) * (cellW + cellGap);
+        let glyph = '';
+        let glyphColor = '#FFFFFF';
         if (prog.completed && prog.bonus > 0) {
           ctx.fillStyle = '#F4B942';
+          glyph = '★';
+          glyphColor = '#6E4B00';
         } else if (prog.completed) {
           ctx.fillStyle = '#3DA35D';
+          glyph = '✓';
+          glyphColor = '#FFFFFF';
         } else if (prog.count > 0) {
           ctx.fillStyle = pal.soft;
         } else {
@@ -263,26 +277,37 @@ export function exportRecapPng(state) {
         }
         roundRect(ctx, cx, ry, cellW, ch, 6);
         ctx.fill();
+
+        if (glyph && ch >= 18) {
+          ctx.fillStyle = glyphColor;
+          ctx.font = `800 15px ${FONT_SANS}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(glyph, cx + cellW / 2, ry + ch / 2 + 1);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+        }
       }
     });
   });
 
-  // Footer (omit zero-rep clauses)
+  // Footer (omit zero-rep clauses, clear gap below stamps)
   const footerParts = [];
   if (recap.peakDay.total > 0) {
     footerParts.push(`Peak Energy Day: Day ${recap.peakDay.day} (${recap.peakDay.total.toLocaleString()} reps)`);
   }
   if (recap.totalBonusReps > 0) {
-    footerParts.push(`Bonus Reps: +${recap.totalBonusReps.toLocaleString()}`);
+    const repWord = recap.totalBonusReps === 1 ? 'Rep' : 'Reps';
+    footerParts.push(`Bonus ${repWord}: +${recap.totalBonusReps.toLocaleString()}`);
   }
   const footerText = footerParts.length > 0
     ? footerParts.join('  ·  ')
     : `${cardTitle}  ·  Fitness 4 Fun`;
 
   ctx.fillStyle = '#6E6259';
-  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.font = `600 22px ${FONT_SANS}`;
   ctx.textAlign = 'center';
-  ctx.fillText(footerText, W / 2, H - 74, W - 140);
+  ctx.fillText(footerText, W / 2, H - 66, W - 140);
 
   const link = document.createElement('a');
   link.download = 'fitness-4-fun-recap.png';

@@ -168,11 +168,12 @@ function updateHeaderAndRibbon() {
   dom.ribbon?.classList.toggle('hidden', !isTest);
 
   if (dom.headerTitle) {
-    dom.headerTitle.textContent = state.challengeTitle || '5-Day Together';
+    dom.headerTitle.textContent = 'Fitness 4 Fun';
   }
   if (dom.headerSubtitle) {
     const names = formatParticipantNamesList(state.participants);
-    dom.headerSubtitle.textContent = `${names} · 5-Day Challenge`;
+    const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
+    dom.headerSubtitle.textContent = `${challenge} · ${names}`;
   }
   if (dom.soundIcon) {
     dom.soundIcon.textContent = envConfig.soundEnabled ? '🔊' : '🔇';
@@ -589,7 +590,7 @@ async function handleSignIn({
 
   try {
     if (autoProvisionIfEmpty && envConfig.env === 'prod' && !isValidSheetId(envConfig.prodSheetId)) {
-      const sheetTitle = `${state.challengeTitle || '5-Day Together'} — ${formatParticipantNamesList(state.participants)}`;
+      const sheetTitle = `${state.challengeTitle || 'Welcome 2027 Fitness Challenge'} — ${formatParticipantNamesList(state.participants)}`;
       const res = await createChallengeSpreadsheet({
         title: sheetTitle,
         env: 'prod',
@@ -716,15 +717,15 @@ async function handleCreateBothSheets() {
   try {
     const finalInitial = createInitialState();
     const prodRes = await createChallengeSpreadsheet({
-      title: '5-Day Together — Rudra & Anu',
+      title: 'Welcome 2027 Fitness Challenge — Rudra & Anu',
       env: 'prod',
       initialState: finalInitial
     });
 
     const testInitial = createInitialState();
-    testInitial.challengeTitle = '5-Day Together — Test Sandbox';
+    testInitial.challengeTitle = 'Welcome 2027 Fitness Challenge — Test Sandbox';
     const testRes = await createChallengeSpreadsheet({
-      title: '5-Day Together — Test Sandbox',
+      title: 'Welcome 2027 Fitness Challenge — Test Sandbox',
       env: 'test',
       initialState: testInitial
     });
@@ -754,7 +755,7 @@ async function handleCreateFinalSheet() {
   try {
     const finalInitial = createInitialState();
     const res = await createChallengeSpreadsheet({
-      title: '5-Day Together — Rudra & Anu',
+      title: 'Welcome 2027 Fitness Challenge — Rudra & Anu',
       env: 'prod',
       initialState: finalInitial
     });
@@ -781,9 +782,9 @@ async function handleCreateTestSheet() {
   renderAdmin();
   try {
     const testInitial = createInitialState();
-    testInitial.challengeTitle = '5-Day Together — Test Sandbox';
+    testInitial.challengeTitle = 'Welcome 2027 Fitness Challenge — Test Sandbox';
     const res = await createChallengeSpreadsheet({
-      title: '5-Day Together — Test Sandbox',
+      title: 'Welcome 2027 Fitness Challenge — Test Sandbox',
       env: 'test',
       initialState: testInitial
     });
@@ -939,7 +940,7 @@ function handleSeedFull5Day() {
 function handleWipeTestSheet() {
   if (envConfig.env !== 'test') return;
   const wiped = {
-    challengeTitle: state.challengeTitle || '5-Day Together (Test)',
+    challengeTitle: state.challengeTitle || 'Welcome 2027 Fitness Challenge (Test)',
     startDate: '',
     participants: state.participants.map(p => ({
       ...p,

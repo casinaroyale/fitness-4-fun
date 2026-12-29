@@ -61,6 +61,7 @@ export function renderAdminModal(container, ctx) {
     onCreateTestSheet,
     onSwitchToTest,
     onReturnToProd,
+    onUpdateProdSheetId,
     onUpdateTestSheetId,
     onRunRoundTrip,
     onSeedFreshDay1,
@@ -217,15 +218,30 @@ export function renderAdminModal(container, ctx) {
           <div class="admin-section-title">Backing File Switcher</div>
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
-              <div class="field-label" style="margin-bottom:0;">Final Sheet ID (read-only)</div>
-              ${hasProdId ? `
-                <a href="${escapeHtml(prodWebUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:700;color:var(--complete-dark);text-decoration:none;">
-                  Open Final Sheet &#8599;
-                </a>
-              ` : ''}
+              <label class="field-label" for="admin-prod-id-input" style="margin-bottom:0;">Final Sheet ID or URL</label>
+              <a
+                id="admin-open-prod-link"
+                href="${escapeHtml(prodWebUrl || '#')}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="${hasProdId ? '' : 'hidden'}"
+                style="font-size:12px;font-weight:700;color:var(--complete-dark);text-decoration:none;"
+              >Open Final Sheet &#8599;</a>
             </div>
-            <div id="admin-readonly-prod-id" class="admin-readonly-url">
-              ${escapeHtml(prodId || '(Not configured — Local Mode)')}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <input
+                id="admin-prod-id-input"
+                type="text"
+                class="text-input mono-input"
+                style="flex:1;min-width:220px;"
+                value="${escapeHtml(prodId || '')}"
+                placeholder="Paste Final Google Sheet URL or bare Spreadsheet ID"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="admin-save-prod-id-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+                Save Final Sheet ID
+              </button>
             </div>
           </div>
 
@@ -241,24 +257,27 @@ export function renderAdminModal(container, ctx) {
                 style="font-size:12px;font-weight:700;color:var(--pullups);text-decoration:none;"
               >Open Test Sheet &#8599;</a>
             </div>
-            <input
-              id="admin-test-id-input"
-              type="text"
-              class="text-input mono-input"
-              value="${escapeHtml(testId || '')}"
-              placeholder="Paste Test Google Sheet URL or bare Spreadsheet ID"
-              autocomplete="off"
-              spellcheck="false"
-            />
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <input
+                id="admin-test-id-input"
+                type="text"
+                class="text-input mono-input"
+                style="flex:1;min-width:220px;"
+                value="${escapeHtml(testId || '')}"
+                placeholder="Paste Test Google Sheet URL or bare Spreadsheet ID"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="admin-save-test-id-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+                Save Test Sheet ID
+              </button>
+            </div>
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             ${isTest ? `
               <button id="admin-return-prod-btn" type="button" class="btn btn-primary btn-sm tap-spring">
                 Return to Final Sheet
-              </button>
-              <button id="admin-save-test-id-btn" type="button" class="btn btn-soft btn-sm tap-spring">
-                Save Test Sheet ID
               </button>
             ` : `
               <button id="admin-switch-test-btn" type="button" class="btn btn-teal btn-sm tap-spring">
@@ -375,6 +394,8 @@ export function renderAdminModal(container, ctx) {
 
   const backdrop = container.querySelector('#admin-backdrop');
   const clientIdInput = container.querySelector('#admin-client-id-input');
+  const prodIdInput = container.querySelector('#admin-prod-id-input');
+  const openProdLink = container.querySelector('#admin-open-prod-link');
   const testIdInput = container.querySelector('#admin-test-id-input');
   const openTestLink = container.querySelector('#admin-open-test-link');
 
@@ -418,6 +439,25 @@ export function renderAdminModal(container, ctx) {
 
   container.querySelector('#admin-create-test-btn')?.addEventListener('click', () => {
     onCreateTestSheet();
+  });
+
+  prodIdInput?.addEventListener('input', () => {
+    const extracted = extractSpreadsheetId(prodIdInput.value || '');
+    if (openProdLink) {
+      if (isValidSheetId(extracted)) {
+        openProdLink.href = buildSpreadsheetWebUrl(extracted);
+        openProdLink.classList.remove('hidden');
+      } else {
+        openProdLink.classList.add('hidden');
+      }
+    }
+  });
+
+  container.querySelector('#admin-save-prod-id-btn')?.addEventListener('click', () => {
+    const extracted = extractSpreadsheetId(prodIdInput?.value || '');
+    if (typeof onUpdateProdSheetId === 'function') {
+      onUpdateProdSheetId(extracted);
+    }
   });
 
   testIdInput?.addEventListener('input', () => {

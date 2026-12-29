@@ -1,0 +1,49 @@
+:root {
+  /* Warm Sunlit Palette */
+  --bg: #FDF8F3;
+  --surface: #FFFFFF;
+  --surface-soft: #F6EDE4;
+  --surface-tint: #FBF3EB;
+  --border: #EADFD4;
+  --border-strong: #D9C8B8;
+
+  /* Ink */
+  --ink: #2C2520;
+  --ink-soft: #4F453E;
+  --muted: #6E6259;
+  --muted-light: #9A8C81;
+
+  /* Exercise Accents */
+  --pushups: #EF6348;
+  --pushups-soft: #FDECE7;
+  --pullups: #2A9D8F;
+  --pullups-soft: #E5F5F2;
+  --squats: #E59F24;
+  --squats-soft: #FDF4E1;
+
+  /* Milestone & Status */
+  --complete: #3DA35D;
+  --complete-dark: #287542;
+  --complete-soft: #E8F5EC;
+  --gold: #F4B942;
+  --gold-dark: #9B6A00;
+  --gold-soft: #FFF5DA;
+  --danger: #C94A38;
+  --danger-soft: #FDECE9;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+
+  /* Radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(44, 37, 32, 0.045);
+  --shadow-md: 0 6px 22px rgba(44, 37, 32, 0.065);
+  --shadow-lg: 0 18px 48px rgba(44, 37, 32, 0.16);
+}

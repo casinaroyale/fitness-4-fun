@@ -89,6 +89,8 @@ export function createDefaultEnvConfig() {
     googleClientId: String(APP_CONFIG.googleClientId || '').trim(),
     prodSheetId: extractSpreadsheetId(APP_CONFIG.defaultProdSheetId),
     testSheetId: extractSpreadsheetId(APP_CONFIG.defaultTestSheetId),
+    prodSheetOverride: false,
+    testSheetOverride: false,
     soundEnabled: true
   };
 }
@@ -102,11 +104,19 @@ export function loadEnvConfig() {
     const storedClientId = typeof parsed.googleClientId === 'string' ? parsed.googleClientId.trim() : '';
     const storedProdId = extractSpreadsheetId(parsed.prodSheetId || '');
     const storedTestId = extractSpreadsheetId(parsed.testSheetId || '');
+    const prodOverride = parsed.prodSheetOverride === true;
+    const testOverride = parsed.testSheetOverride === true;
     return {
       env: parsed.env === 'test' ? 'test' : 'prod',
       googleClientId: storedClientId || defaults.googleClientId,
-      prodSheetId: storedProdId || defaults.prodSheetId,
-      testSheetId: storedTestId || defaults.testSheetId,
+      prodSheetId: prodOverride
+        ? (storedProdId || defaults.prodSheetId)
+        : (defaults.prodSheetId || storedProdId),
+      testSheetId: testOverride
+        ? (storedTestId || defaults.testSheetId)
+        : (defaults.testSheetId || storedTestId),
+      prodSheetOverride: prodOverride,
+      testSheetOverride: testOverride,
       soundEnabled: parsed.soundEnabled !== false
     };
   } catch {
@@ -185,8 +195,16 @@ export function normalizeState(raw) {
   return { challengeTitle, startDate, participants, logs };
 }
 
-export function loadEnvState(env) {
-  const key = env === 'test' ? STORAGE_KEYS.testState : STORAGE_KEYS.prodState;
+function getStateStorageKey(env, sheetId = '') {
+  const id = extractSpreadsheetId(sheetId);
+  if (id) {
+    return `couple_fit_state_${env === 'test' ? 'test' : 'prod'}_${id}_v2`;
+  }
+  return env === 'test' ? STORAGE_KEYS.testState : STORAGE_KEYS.prodState;
+}
+
+export function loadEnvState(env, sheetId = '') {
+  const key = getStateStorageKey(env, sheetId);
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return createInitialState();
@@ -196,8 +214,8 @@ export function loadEnvState(env) {
   }
 }
 
-export function saveEnvState(env, state) {
-  const key = env === 'test' ? STORAGE_KEYS.testState : STORAGE_KEYS.prodState;
+export function saveEnvState(env, state, sheetId = '') {
+  const key = getStateStorageKey(env, sheetId);
   try {
     localStorage.setItem(key, JSON.stringify(state));
   } catch {

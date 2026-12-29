@@ -5,7 +5,7 @@
  * Hidden Admin Console (persisted in your browser's localStorage).
  */
 export const APP_CONFIG = {
-  googleClientId: '',
+  googleClientId: '678430884448-lr1oe7g4gvb1j1bk85eou8k79mk622sc.apps.googleusercontent.com',
   defaultProdSheetId: '',
   defaultTestSheetId: '',
   sheetsApiBaseUrl: ''

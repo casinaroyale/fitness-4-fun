@@ -124,6 +124,8 @@ let recapFilter = 'all';
 let lastUndo = null;
 let undoTimer = null;
 let celebrationBanner = null;
+const dismissedSyncDays = new Set();
+let pendingStartDateSheetId = '';
 let glowKey = '';
 let glowTimer = null;
 let syncSeq = 0;
@@ -137,6 +139,8 @@ let roundTripRunning = false;
 let roundTripResult = null;
 let heartClicks = [];
 let lastFocusedBeforeAdmin = null;
+
+const isAdminLocked = () => Boolean(adminBusy || roundTripRunning || provisioning);
 
 function getLocalIsoDate(offsetDays = 0) {
   const dt = new Date();
@@ -188,8 +192,14 @@ function renderUndoBar() {
     return;
   }
   const desc = lastUndo.label || 'Last update saved';
+  const existingBar = dom.undoBarRoot.querySelector('.undo-bar');
+  if (existingBar) {
+    const textEl = existingBar.querySelector('.undo-bar-text');
+    if (textEl) textEl.textContent = desc;
+    return;
+  }
   dom.undoBarRoot.innerHTML = `
-    <div class="undo-bar banner-slide" role="status">
+    <div class="undo-bar" style="animation:toastIn 0.22s ease-out both;" role="status">
       <span class="undo-bar-text">${escapeHtml(desc)}</span>
       <button type="button" id="floating-undo-btn" class="undo-bar-btn tap-spring">Undo</button>
     </div>
@@ -237,7 +247,13 @@ function updateHeader() {
 
   dom.navButtons.forEach(btn => {
     const target = btn.getAttribute('data-nav');
-    btn.classList.toggle('active', signedIn && target === currentTab);
+    const isActive = signedIn && target === currentTab;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
     btn.disabled = !signedIn;
   });
 
@@ -268,6 +284,7 @@ function buildTrackerContext() {
     activeDay,
     activeMobileParticipantId,
     celebrationBanner,
+    dismissedSyncDays,
     glowKey,
     onSelectDay: handleSelectDay,
     onSelectMobileParticipant: handleSelectMobileParticipant,
@@ -380,6 +397,7 @@ function renderAdmin() {
     defaultSheetId,
     provisioning,
     adminBusy,
+    adminLocked: isAdminLocked(),
     roundTripResult,
     roundTripRunning,
     syncLog: getSyncLog(),
@@ -425,6 +443,7 @@ function handleSelectMobileParticipant(pid) {
 }
 
 function handleDismissBanner() {
+  dismissedSyncDays.add(activeDay);
   celebrationBanner = null;
   renderActiveView();
 }
@@ -511,9 +530,16 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
   saveEnvState(state, activeSheetId);
 
   if (autoFilledStartDate && isValidSheetId(activeSheetId) && isSignedIn()) {
-    saveSettingsToSheet({ sheetId: activeSheetId, state }).catch(err => {
-      showToast(`Could not save start date: ${err.message}`, 'error');
-    });
+    saveSettingsToSheet({ sheetId: activeSheetId, state })
+      .then(() => {
+        if (pendingStartDateSheetId === activeSheetId) {
+          pendingStartDateSheetId = '';
+        }
+      })
+      .catch(err => {
+        pendingStartDateSheetId = activeSheetId;
+        showToast(`Could not save start date: ${err.message}`, 'error');
+      });
   }
   queueLogSave({
     sheetId: activeSheetId,
@@ -528,6 +554,10 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
   const nextDay5Done = isDay5Complete(state);
   const cardGlowKey = `${day}-${participantId}-${exercise}`;
 
+  if (currentTab === 'tracker') {
+    renderUndoBar();
+  }
+
   if (!prevDay5Done && nextDay5Done && Number(day) === 5) {
     setGlow(cardGlowKey);
     celebrateFinale();
@@ -539,6 +569,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
       ctaLabel: 'View 5-Day Recap'
     };
   } else if (!prevTeamSync && nextTeamSync) {
+    dismissedSyncDays.delete(Number(day));
     setGlow(cardGlowKey);
     celebrateTeamSync();
     playTeamSync();
@@ -577,7 +608,11 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
   if (!patched) {
     renderActiveView();
   } else {
-    renderUndoBar();
+    glowKey = '';
+    if (glowTimer) {
+      clearTimeout(glowTimer);
+      glowTimer = null;
+    }
   }
 }
 
@@ -605,9 +640,16 @@ function handleUndo() {
     state.startDate = '';
     revertedStartDate = true;
     if (isValidSheetId(activeSheetId)) {
-      saveSettingsToSheet({ sheetId: activeSheetId, state }).catch(err => {
-        showToast(`Could not reset start date: ${err.message}`, 'error');
-      });
+      saveSettingsToSheet({ sheetId: activeSheetId, state })
+        .then(() => {
+          if (pendingStartDateSheetId === activeSheetId) {
+            pendingStartDateSheetId = '';
+          }
+        })
+        .catch(err => {
+          pendingStartDateSheetId = activeSheetId;
+          showToast(`Could not reset start date: ${err.message}`, 'error');
+        });
     }
   }
 
@@ -637,7 +679,6 @@ function handleUndo() {
 
 function applyDraftToState(draft) {
   if (!draft) return;
-  state.challengeTitle = draft.challengeTitle;
   state.startDate = draft.startDate;
   draft.participants.forEach(dp => {
     const existing = state.participants.find(p => p.id === dp.id);
@@ -648,7 +689,7 @@ function applyDraftToState(draft) {
   });
 }
 
-async function handleSaveTargets({ challengeTitle, startDate, participants }) {
+async function handleSaveTargets({ startDate, participants }) {
   if (!isSignedIn()) {
     showToast('Please sign in with Google first.', 'error');
     return;
@@ -660,7 +701,6 @@ async function handleSaveTargets({ challengeTitle, startDate, participants }) {
   }
   if (savingSetup) return;
   savingSetup = true;
-  state.challengeTitle = challengeTitle;
   state.startDate = startDate;
   state.participants = participants.map(p => ({
     id: p.id,
@@ -674,12 +714,13 @@ async function handleSaveTargets({ challengeTitle, startDate, participants }) {
 
   try {
     await saveConfigToSheet({ sheetId, state });
-    showToast('Targets saved & synced!', 'success');
     if (hasAnyConfiguredParticipant(state)) {
+      showToast('Targets saved & synced!', 'success');
       savingSetup = false;
       navigateTo('tracker');
       return;
     }
+    showToast('Saved! Enter at least one daily target to unlock Daily Log.');
   } catch (err) {
     showToast(`Sheet sync failed: ${err.message}`, 'error');
   } finally {
@@ -695,20 +736,30 @@ async function handleAddParticipant(name, draft) {
     showToast('Please sign in with Google first.', 'error');
     return;
   }
+  if (savingSetup) return;
+  savingSetup = true;
   applyDraftToState(draft);
   const added = addParticipant(state, name);
-  if (!added) return;
+  if (!added) {
+    savingSetup = false;
+    return;
+  }
   const sheetId = getActiveSheetId();
   saveEnvState(state, sheetId);
   clearUndoState();
   showToast(`Added ${added.name} with blank targets.`);
   renderActiveView();
 
-  if (isValidSheetId(sheetId)) {
-    try {
+  try {
+    if (isValidSheetId(sheetId)) {
       await saveConfigToSheet({ sheetId, state });
-    } catch (err) {
-      showToast(`Could not sync new participant: ${err.message}`, 'error');
+    }
+  } catch (err) {
+    showToast(`Could not sync new participant: ${err.message}`, 'error');
+  } finally {
+    savingSetup = false;
+    if (currentTab === 'setup') {
+      renderActiveView();
     }
   }
 }
@@ -718,6 +769,7 @@ async function handleRemoveParticipant(participantId, draft) {
     showToast('Please sign in with Google first.', 'error');
     return;
   }
+  if (savingSetup) return;
   const target = state.participants.find(p => p.id === participantId);
   if (!target) return;
   if (state.participants.length <= 1) {
@@ -731,12 +783,16 @@ async function handleRemoveParticipant(participantId, draft) {
     : `Remove ${target.name} from this challenge?`;
   if (!window.confirm(msg)) return;
 
+  savingSetup = true;
   applyDraftToState(draft);
   const sheetId = getActiveSheetId();
   clearPendingSyncs(sheetId, { participantId });
 
   const removed = removeParticipant(state, participantId);
-  if (!removed) return;
+  if (!removed) {
+    savingSetup = false;
+    return;
+  }
 
   saveEnvState(state, sheetId);
   clearUndoState();
@@ -744,15 +800,20 @@ async function handleRemoveParticipant(participantId, draft) {
   showToast(`Removed ${target.name}.`);
   renderActiveView();
 
-  if (isValidSheetId(sheetId)) {
-    try {
+  try {
+    if (isValidSheetId(sheetId)) {
       if (loggedReps > 0) {
         await saveAllToSheet({ sheetId, state });
       } else {
         await saveConfigToSheet({ sheetId, state });
       }
-    } catch (err) {
-      showToast(`Could not sync removal: ${err.message}`, 'error');
+    }
+  } catch (err) {
+    showToast(`Could not sync removal: ${err.message}`, 'error');
+  } finally {
+    savingSetup = false;
+    if (currentTab === 'setup') {
+      renderActiveView();
     }
   }
 }
@@ -814,8 +875,6 @@ async function handleSignIn({
       emitSyncStatus('synced', 'Synced ✓');
       showToast('Signed in & created your Google Sheet!', 'success');
     } else if (autoSyncIfLinked && isValidSheetId(getActiveSheetId())) {
-      // Flush any reps queued during a 401 token expiry BEFORE pulling remote state
-      await flushPendingLogSaves(getActiveSheetId());
       await syncActiveSheet({ silent: false, autoSwitchTab: true, autoSelectToday: true });
     } else {
       refreshIdleSyncPill();
@@ -833,7 +892,9 @@ async function handleSignIn({
 }
 
 function handleSignOut() {
+  if (isAdminLocked()) return;
   syncSeq += 1;
+  pendingStartDateSheetId = '';
   clearPendingSyncs();
   clearUndoState();
   signOutGoogle();
@@ -844,6 +905,7 @@ function handleSignOut() {
 }
 
 async function handleSyncNow(rawInput) {
+  if (savingSetup) return;
   const sheetId = extractSpreadsheetId(rawInput || getActiveSheetId());
   if (!isValidSheetId(sheetId)) {
     showToast('Connect a valid Google Sheet first.', 'error');
@@ -853,7 +915,16 @@ async function handleSyncNow(rawInput) {
     await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: true });
     return;
   }
-  await syncActiveSheet({ silent: false, autoSwitchTab: false, autoSelectToday: false });
+  savingSetup = true;
+  renderActiveView();
+  try {
+    await syncActiveSheet({ silent: false, autoSwitchTab: false, autoSelectToday: false });
+  } finally {
+    savingSetup = false;
+    if (currentTab === 'setup') {
+      renderActiveView();
+    }
+  }
 }
 
 async function syncActiveSheet({ silent = false, autoSwitchTab = false, autoSelectToday = false } = {}) {
@@ -864,7 +935,17 @@ async function syncActiveSheet({ silent = false, autoSwitchTab = false, autoSele
   }
   const reqSeq = ++syncSeq;
   try {
-    await flushPendingLogSaves(expectedSheetId);
+    const flushed = await flushPendingLogSaves(expectedSheetId);
+    if (!flushed) {
+      if (!silent) {
+        showToast("Pending reps couldn't sync yet — local changes kept.", 'error');
+      }
+      return false;
+    }
+    if (pendingStartDateSheetId === expectedSheetId && state.startDate) {
+      await saveSettingsToSheet({ sheetId: expectedSheetId, state });
+      pendingStartDateSheetId = '';
+    }
     const { state: remoteState } = await fetchStateFromSheet(expectedSheetId);
     if (reqSeq !== syncSeq || getActiveSheetId() !== expectedSheetId) {
       return false;
@@ -895,6 +976,12 @@ async function syncActiveSheet({ silent = false, autoSwitchTab = false, autoSele
   }
 }
 
+function setBackgroundInert(flag) {
+  [document.querySelector('header'), dom.main, dom.undoBarRoot].forEach(el => {
+    if (el) el.inert = flag;
+  });
+}
+
 function openAdmin() {
   if (!adminOpen) {
     lastFocusedBeforeAdmin = document.activeElement instanceof HTMLElement
@@ -903,16 +990,21 @@ function openAdmin() {
   }
   adminOpen = true;
   document.body.style.overflow = 'hidden';
+  setBackgroundInert(true);
   renderAdmin();
   dom.adminRoot?.querySelector('#admin-close-btn')?.focus();
 }
 
 function closeAdmin() {
+  if (isAdminLocked()) return;
   adminOpen = false;
   document.body.style.overflow = '';
+  setBackgroundInert(false);
   renderAdmin();
-  if (lastFocusedBeforeAdmin && typeof lastFocusedBeforeAdmin.focus === 'function') {
+  if (lastFocusedBeforeAdmin?.isConnected) {
     lastFocusedBeforeAdmin.focus();
+  } else {
+    dom.main?.focus();
   }
   lastFocusedBeforeAdmin = null;
 }
@@ -922,9 +1014,10 @@ async function handleCreateSheet() {
     showToast('Sign in with Google first.', 'error');
     return;
   }
-  if (provisioning || adminBusy) return;
+  if (isAdminLocked()) return;
   provisioning = true;
   syncSeq += 1;
+  pendingStartDateSheetId = '';
   clearPendingSyncs();
   renderAdmin();
   try {
@@ -944,6 +1037,7 @@ async function handleCreateSheet() {
     recapFilter = 'all';
     clearUndoState();
     celebrationBanner = null;
+    dismissedSyncDays.clear();
     roundTripResult = null;
     ensureValidMobileParticipant();
     refreshIdleSyncPill();
@@ -958,12 +1052,14 @@ async function handleCreateSheet() {
 }
 
 function handleUseSheetId(rawInput) {
+  if (isAdminLocked()) return;
   const extracted = extractSpreadsheetId(rawInput || '');
   if (!isValidSheetId(extracted)) {
     showToast('Paste a valid Google Sheet URL or ID first.', 'error');
     return;
   }
   syncSeq += 1;
+  pendingStartDateSheetId = '';
   clearPendingSyncs();
   envConfig.sheetId = extracted;
   envConfig.sheetOverride = extracted !== defaultSheetId;
@@ -973,6 +1069,7 @@ function handleUseSheetId(rawInput) {
   recapFilter = 'all';
   clearUndoState();
   celebrationBanner = null;
+  dismissedSyncDays.clear();
   roundTripResult = null;
   currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
   ensureValidMobileParticipant();
@@ -987,7 +1084,9 @@ function handleUseSheetId(rawInput) {
 }
 
 function handleResetDefaultSheet() {
+  if (isAdminLocked()) return;
   syncSeq += 1;
+  pendingStartDateSheetId = '';
   clearPendingSyncs();
   envConfig.sheetId = defaultSheetId;
   envConfig.sheetOverride = false;
@@ -997,6 +1096,7 @@ function handleResetDefaultSheet() {
   recapFilter = 'all';
   clearUndoState();
   celebrationBanner = null;
+  dismissedSyncDays.clear();
   roundTripResult = null;
   currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
   ensureValidMobileParticipant();
@@ -1042,6 +1142,7 @@ async function applySeededState(nextState, targetTab, targetDay, label) {
 
   adminBusy = true;
   syncSeq += 1;
+  pendingStartDateSheetId = '';
   clearPendingSyncs(sheetId);
   renderAdmin();
 
@@ -1052,6 +1153,7 @@ async function applySeededState(nextState, targetTab, targetDay, label) {
     saveEnvState(state, sheetId);
     clearUndoState();
     celebrationBanner = null;
+    dismissedSyncDays.clear();
     ensureValidMobileParticipant();
     if (targetDay) activeDay = targetDay;
     if (targetTab) currentTab = targetTab;
@@ -1157,6 +1259,7 @@ setSyncLogListener(log => {
   }
 });
 setAuthListener(() => {
+  if (provisioning) return;
   refreshIdleSyncPill();
   renderActiveView();
   if (adminOpen) renderAdmin();
@@ -1201,11 +1304,15 @@ dom.brandHeart?.addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
     e.preventDefault();
-    if (adminOpen) closeAdmin();
-    else openAdmin();
+    if (adminOpen) {
+      if (!isAdminLocked()) closeAdmin();
+    } else {
+      openAdmin();
+    }
     return;
   }
   if (e.key === 'Escape' && adminOpen) {
+    if (isAdminLocked()) return;
     e.preventDefault();
     closeAdmin();
   }

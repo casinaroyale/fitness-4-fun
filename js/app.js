@@ -167,13 +167,15 @@ function updateHeaderAndRibbon() {
   const isTest = envConfig.env === 'test';
   dom.ribbon?.classList.toggle('hidden', !isTest);
 
+  const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
+  const names = formatParticipantNamesList(state.participants);
+  document.title = `${challenge} · Fitness 4 Fun`;
+
   if (dom.headerTitle) {
-    dom.headerTitle.textContent = 'Fitness 4 Fun';
+    dom.headerTitle.textContent = challenge;
   }
   if (dom.headerSubtitle) {
-    const names = formatParticipantNamesList(state.participants);
-    const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
-    dom.headerSubtitle.textContent = `${challenge} · ${names}`;
+    dom.headerSubtitle.textContent = `Fitness 4 Fun · ${names}`;
   }
   if (dom.soundIcon) {
     dom.soundIcon.textContent = envConfig.soundEnabled ? '🔊' : '🔇';

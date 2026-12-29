@@ -699,7 +699,7 @@ async function upsertLogRow({ env, sheetId, day, participantId, counts, actionLa
 export function queueLogSave({ env = 'prod', sheetId, day, participantId, counts }) {
   const id = extractSpreadsheetId(sheetId);
   if (!id) {
-    emitSyncStatus('demo', 'Local Mode');
+    emitSyncStatus('demo', 'Sign in required');
     return;
   }
   if (!isSignedIn()) {

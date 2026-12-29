@@ -77,10 +77,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
             ${provisioning ? 'disabled' : ''}
           >${provisioning ? 'Signing in…' : 'Sign in with Google'}</button>
         </div>
-
-        <p class="section-sub" style="margin:0;">
-          Or track locally on this device below.
-        </p>
       </section>
     `;
   }
@@ -92,7 +88,7 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
         <div class="tracker-top-row">
           <div>
             <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">Tracking locally in Test Sandbox mode.</p>
+            <p class="section-sub">Sign in with Google to use the Test Sandbox Sheet.</p>
           </div>
           <span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>
         </div>
@@ -118,10 +114,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
           ${provisioning ? 'disabled' : ''}
         >${provisioning ? 'Setting up your Sheet…' : 'Sign in with Google & Set Up Sheet'}</button>
       </div>
-
-      <p class="section-sub" style="margin:0;">
-        Or track locally on this device below.
-      </p>
     </section>
   `;
 }

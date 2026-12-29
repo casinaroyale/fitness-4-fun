@@ -259,7 +259,7 @@ export function renderSetupView(container, ctx) {
             class="text-input"
             maxlength="48"
             value="${escapeHtml(state.challengeTitle)}"
-            placeholder="5-Day Together"
+            placeholder="Welcome 2027 Fitness Challenge"
           />
         </div>
 
@@ -325,7 +325,7 @@ export function renderSetupView(container, ctx) {
   };
 
   const collectDraft = ({ strict = true } = {}) => {
-    const challengeTitle = (titleInput?.value || '').trim() || '5-Day Together';
+    const challengeTitle = (titleInput?.value || '').trim() || 'Welcome 2027 Fitness Challenge';
     const startDate = state.startDate || '';
     const participants = [];
 

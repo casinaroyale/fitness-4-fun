@@ -14,6 +14,8 @@ import {
   isValidSheetId
 } from '../sheetsSync.js';
 
+const LIGHT_AVATAR_COLORS = new Set(['#E09F00', '#FFB703', '#F77F00', '#E6B800', '#FFD60A']);
+
 function parseTargetInput(raw, badInput = false) {
   if (badInput) {
     return {
@@ -133,6 +135,9 @@ export function renderSetupView(container, ctx) {
   const participantCardsHtml = state.participants
     .map(p => {
       const pal = getParticipantPalette(p);
+      const avatarTextColor = LIGHT_AVATAR_COLORS.has(String(pal.color || '').toUpperCase())
+        ? 'var(--ink)'
+        : '#FFFFFF';
       const initial = (p.name.trim()[0] || '?').toUpperCase();
       const activeCount = getActiveExercisesForParticipant(p).length;
       const configured = hasParticipantTargets(p);
@@ -172,11 +177,11 @@ export function renderSetupView(container, ctx) {
         <article
           class="setup-participant-card"
           data-participant-card="${escapeHtml(p.id)}"
-          style="background:${pal.soft};border-color:${pal.border};"
+          style="background:${pal.soft};border-color:${pal.border || 'var(--ink)'};"
         >
           <div class="participant-header">
             <div class="participant-identity" style="flex:1;min-width:0;">
-              <div class="avatar-circle" style="background:${pal.color};" aria-hidden="true">${escapeHtml(initial)}</div>
+              <div class="avatar-circle" style="background:${pal.color};color:${avatarTextColor};" aria-hidden="true">${escapeHtml(initial)}</div>
               <div class="setup-name-row" style="flex:1;">
                 <input
                   id="name-${escapeHtml(p.id)}"

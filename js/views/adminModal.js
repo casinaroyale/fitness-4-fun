@@ -23,7 +23,7 @@ function renderSyncRows(syncLog) {
     .map(entry => {
       const isOk = /OK|PASS|200/i.test(entry.status);
       const isFail = /ERR|FAIL|HTTP [45]|401|OFFLINE/i.test(entry.status);
-      const color = isOk ? 'var(--complete-dark)' : (isFail ? 'var(--danger)' : 'var(--ink-soft)');
+      const color = isOk ? 'var(--ink)' : (isFail ? 'var(--danger)' : 'var(--ink-soft)');
       return `
         <tr>
           <td class="tabular">${escapeHtml(entry.time)}</td>
@@ -106,12 +106,15 @@ export function renderAdminModal(container, ctx) {
   let resultHtml = '';
   if (roundTripRunning) {
     resultHtml = `
-      <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:1px solid var(--gold);">
+      <div class="admin-result-box" style="background:var(--surface-soft);color:var(--ink);border:1px solid var(--border-strong);">
         Running live round-trip test against ${escapeHtml(activeSheetLabel)}…
       </div>
     `;
   } else if (roundTripResult) {
     const cls = roundTripResult.ok ? 'admin-result-pass' : 'admin-result-fail';
+    const passInline = roundTripResult.ok
+      ? ' style="background:var(--surface-soft);color:var(--ink);border:1px solid var(--border-strong);"'
+      : '';
     const heading = roundTripResult.ok
       ? `PASS ✓ — Round-trip verified in ${roundTripResult.totalMs}ms`
       : `FAIL — ${roundTripResult.error || 'Round-trip test failed.'}`;
@@ -119,7 +122,7 @@ export function renderAdminModal(container, ctx) {
       .map(s => `<div style="font-weight:600;margin-top:4px;">${escapeHtml(s)}</div>`)
       .join('');
     resultHtml = `
-      <div class="admin-result-box ${cls}" role="status">
+      <div class="admin-result-box ${cls}"${passInline} role="status">
         <div>${escapeHtml(heading)}</div>
         ${stepsHtml}
       </div>
@@ -192,7 +195,7 @@ export function renderAdminModal(container, ctx) {
                 target="_blank"
                 rel="noopener noreferrer"
                 class="admin-open-link${hasSheet ? '' : ' hidden'}"
-                style="font-size:12px;font-weight:700;color:var(--complete-dark);text-decoration:none;"
+                style="font-size:12px;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:2px;"
               >Open Sheet &#8599;</a>
             </div>
             <input
@@ -234,7 +237,7 @@ export function renderAdminModal(container, ctx) {
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div class="admin-section-title">Safe Diagnostics &amp; Previews</div>
             ${!signedIn ? `
-              <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--gold);">
+              <span style="font-size:12px;font-weight:700;color:var(--ink);background:var(--surface-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--border-strong);">
                 Sign in with Google to run Sheet tools
               </span>
             ` : ''}

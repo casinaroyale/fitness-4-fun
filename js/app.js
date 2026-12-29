@@ -103,7 +103,11 @@ if (configChanged) {
   saveEnvConfig(envConfig);
 }
 
-let state = loadEnvState(envConfig.env);
+function getActiveSheetId() {
+  return envConfig.env === 'test' ? envConfig.testSheetId : envConfig.prodSheetId;
+}
+
+let state = loadEnvState(envConfig.env, getActiveSheetId());
 let currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
 let activeDay = 1;
 let activeMobileParticipantId = state.participants[0]?.id || '';
@@ -120,10 +124,6 @@ let provisioning = false;
 let roundTripRunning = false;
 let roundTripResult = null;
 let heartClicks = [];
-
-function getActiveSheetId() {
-  return envConfig.env === 'test' ? envConfig.testSheetId : envConfig.prodSheetId;
-}
 
 function getLocalIsoDate(offsetDays = 0) {
   const dt = new Date();
@@ -153,11 +153,10 @@ function updateSyncPill(status, label) {
 }
 
 function refreshIdleSyncPill() {
-  const sheetId = getActiveSheetId();
-  if (!isValidSheetId(sheetId)) {
-    updateSyncPill('demo', 'Local Mode');
-  } else if (!isSignedIn()) {
-    updateSyncPill('demo', 'Sign in to Sync');
+  if (!isSignedIn()) {
+    updateSyncPill('demo', 'Sign in required');
+  } else if (!isValidSheetId(getActiveSheetId())) {
+    updateSyncPill('demo', 'Connect Sheet');
   } else {
     updateSyncPill('synced', 'Sheet Ready');
   }
@@ -187,11 +186,14 @@ function updateHeaderAndRibbon() {
 
   dom.navButtons.forEach(btn => {
     const target = btn.getAttribute('data-nav');
-    btn.classList.toggle('active', target === currentTab);
+    btn.classList.toggle('active', isSignedIn() && target === currentTab);
+    btn.disabled = !isSignedIn();
   });
 
-  if (!isValidSheetId(getActiveSheetId())) {
-    updateSyncPill('demo', 'Local Mode');
+  if (!isSignedIn()) {
+    updateSyncPill('demo', 'Sign in required');
+  } else if (!isValidSheetId(getActiveSheetId())) {
+    updateSyncPill('demo', 'Connect Sheet');
   }
 }
 
@@ -209,12 +211,56 @@ function setGlow(key) {
   }, 950);
 }
 
+function renderSignInGate() {
+  const challenge = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
+  const names = formatParticipantNamesList(state.participants);
+  const hasSheet = isValidSheetId(getActiveSheetId());
+  const btnLabel = provisioning
+    ? (hasSheet ? 'Signing in…' : 'Setting up your Sheet…')
+    : (hasSheet ? 'Sign in with Google' : 'Sign in with Google & Set Up Sheet');
+
+  dom.main.innerHTML = `
+    <div style="max-width:520px;margin:28px auto;">
+      <section class="card stack-md" style="text-align:center;padding:34px 28px;align-items:center;">
+        <span class="recap-eyebrow" style="color:var(--muted);">Fitness 4 Fun</span>
+        <h1 class="section-heading" style="font-size:clamp(26px, 4.5vw, 32px);line-height:1.15;">
+          ${escapeHtml(challenge)}
+        </h1>
+        <p class="section-sub" style="max-width:410px;font-size:14px;margin:0;">
+          Sign in with Google to view the shared 5-day sheet for ${escapeHtml(names)}, set your daily targets, and track Pushups, Pullups &amp; Squats together.
+        </p>
+        <div style="margin-top:6px;">
+          <button
+            id="btn-gate-google-signin"
+            type="button"
+            class="btn btn-teal tap-spring"
+            style="padding:12px 24px;font-size:14px;"
+            ${provisioning ? 'disabled' : ''}
+          >${escapeHtml(btnLabel)}</button>
+        </div>
+      </section>
+    </div>
+  `;
+
+  dom.main.querySelector('#btn-gate-google-signin')?.addEventListener('click', () => {
+    handleSignIn({
+      autoProvisionIfEmpty: !hasSheet && envConfig.env === 'prod',
+      autoSyncIfLinked: hasSheet
+    });
+  });
+}
+
 function renderActiveView() {
   ensureValidMobileParticipant();
   updateHeaderAndRibbon();
 
   dom.main.onclick = null;
   dom.main.onsubmit = null;
+
+  if (!isSignedIn()) {
+    renderSignInGate();
+    return;
+  }
 
   if (currentTab === 'tracker') {
     renderTrackerView(dom.main, {
@@ -334,6 +380,10 @@ function handleDismissBanner() {
 }
 
 function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
+  if (!isSignedIn()) {
+    showToast('Please sign in with Google first.', 'error');
+    return;
+  }
   // Accept object payload from trackerView ({ day, participantId, exercise, delta | exactValue | newValue | value, anchorEl | sourceEl })
   // as well as positional (day, participantId, exercise, newValue, sourceEl).
   let day;
@@ -401,7 +451,7 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
   }
 
   const updatedCounts = setRepCount(state, day, participantId, exercise, nextCount);
-  saveEnvState(envConfig.env, state);
+  saveEnvState(envConfig.env, state, getActiveSheetId());
   const activeSheetId = getActiveSheetId();
   if (autoFilledStartDate && isValidSheetId(activeSheetId) && isSignedIn()) {
     saveConfigToSheet({ env: envConfig.env, sheetId: activeSheetId, state }).catch(() => {});
@@ -466,10 +516,14 @@ function handleUpdateReps(arg1, arg2, arg3, arg4, arg5) {
 }
 
 function handleUndo() {
+  if (!isSignedIn()) {
+    showToast('Please sign in with Google first.', 'error');
+    return;
+  }
   if (!lastUndo) return;
   const { day, participantId, exercise, prevCount, participantName, exerciseLabel } = lastUndo;
   const restoredCounts = setRepCount(state, day, participantId, exercise, prevCount);
-  saveEnvState(envConfig.env, state);
+  saveEnvState(envConfig.env, state, getActiveSheetId());
   queueLogSave({
     env: envConfig.env,
     sheetId: getActiveSheetId(),
@@ -498,6 +552,10 @@ function applyDraftToState(draft) {
 }
 
 async function handleSaveTargets({ challengeTitle, startDate, participants }) {
+  if (!isSignedIn()) {
+    showToast('Please sign in with Google first.', 'error');
+    return;
+  }
   state.challengeTitle = challengeTitle;
   state.startDate = startDate;
   state.participants = participants.map(p => ({
@@ -506,36 +564,40 @@ async function handleSaveTargets({ challengeTitle, startDate, participants }) {
     colorIndex: p.colorIndex,
     targets: { ...p.targets }
   }));
-  saveEnvState(envConfig.env, state);
+  saveEnvState(envConfig.env, state, getActiveSheetId());
   renderActiveView();
 
   const sheetId = getActiveSheetId();
   if (isValidSheetId(sheetId)) {
-    if (!isSignedIn()) {
-      showToast('Targets saved locally. Sign in with Google to sync to Sheet.');
-      return;
-    }
     try {
       await saveConfigToSheet({ env: envConfig.env, sheetId, state });
       showToast('Targets saved & synced to Sheet!', 'success');
     } catch (err) {
-      showToast(`Saved locally. Sheet sync failed: ${err.message}`, 'error');
+      showToast(`Sheet sync failed: ${err.message}`, 'error');
     }
   } else {
-    showToast('Targets saved locally!', 'success');
+    showToast('Targets updated. Connect a Google Sheet to save.', 'error');
   }
 }
 
 function handleAddParticipant(name, draft) {
+  if (!isSignedIn()) {
+    showToast('Please sign in with Google first.', 'error');
+    return;
+  }
   applyDraftToState(draft);
   const added = addParticipant(state, name);
   if (!added) return;
-  saveEnvState(envConfig.env, state);
+  saveEnvState(envConfig.env, state, getActiveSheetId());
   showToast(`Added ${added.name} with blank targets.`);
   renderActiveView();
 }
 
 function handleRemoveParticipant(participantId, draft) {
+  if (!isSignedIn()) {
+    showToast('Please sign in with Google first.', 'error');
+    return;
+  }
   applyDraftToState(draft);
   const target = state.participants.find(p => p.id === participantId);
   const removed = removeParticipant(state, participantId);
@@ -543,7 +605,7 @@ function handleRemoveParticipant(participantId, draft) {
     showToast('At least one participant is required.', 'error');
     return;
   }
-  saveEnvState(envConfig.env, state);
+  saveEnvState(envConfig.env, state, getActiveSheetId());
   ensureValidMobileParticipant();
   showToast(`Removed ${target?.name || 'participant'}.`);
   renderActiveView();
@@ -599,23 +661,13 @@ async function handleSignIn({
         initialState: state
       });
       envConfig.prodSheetId = res.spreadsheetId;
+      envConfig.prodSheetOverride = true;
       saveEnvConfig(envConfig);
+      saveEnvState('prod', state, res.spreadsheetId);
       emitSyncStatus('synced', 'Synced ✓');
       showToast('Signed in & created your Google Sheet!', 'success');
     } else if (autoSyncIfLinked && isValidSheetId(getActiveSheetId())) {
-      const activeId = getActiveSheetId();
-      try {
-        const { state: remoteState } = await fetchStateFromSheet(activeId, envConfig.env);
-        state = remoteState;
-        saveEnvState(envConfig.env, state);
-        ensureValidMobileParticipant();
-        if (currentTab === 'setup' && hasAnyConfiguredParticipant(state)) {
-          currentTab = 'tracker';
-        }
-        showToast('Signed in & synced!', 'success');
-      } catch (err) {
-        showToast(`Signed in, but sheet sync failed: ${err.message}`, 'error');
-      }
+      await syncActiveSheet({ silent: false, autoSwitchTab: true });
     } else {
       refreshIdleSyncPill();
       showToast('Signed in with Google!', 'success');
@@ -658,24 +710,14 @@ function handleSaveSheetId(rawInput, { rerender = false } = {}) {
 async function handleSyncNow(rawInput) {
   const sheetId = extractSpreadsheetId(rawInput || getActiveSheetId());
   if (!isValidSheetId(sheetId)) {
-    showToast('Paste a valid Google Sheet URL or ID first.', 'error');
+    showToast('Connect a valid Google Sheet first.', 'error');
     return;
   }
-  handleSaveSheetId(sheetId);
   if (!isSignedIn()) {
     const ok = await handleSignIn({ autoProvisionIfEmpty: false, autoSyncIfLinked: false });
     if (!ok) return;
   }
-  try {
-    const { state: remoteState } = await fetchStateFromSheet(sheetId, envConfig.env);
-    state = remoteState;
-    saveEnvState(envConfig.env, state);
-    ensureValidMobileParticipant();
-    showToast('Synced latest data from Google Sheet!', 'success');
-    renderActiveView();
-  } catch (err) {
-    showToast(`Sync failed: ${err.message}`, 'error');
-  }
+  await syncActiveSheet({ silent: false, autoSwitchTab: false });
 }
 
 async function handlePushLocalData(rawInput) {
@@ -697,7 +739,39 @@ async function handlePushLocalData(rawInput) {
   }
 }
 
-// Hidden Admin Console actions
+async function syncActiveSheet({ silent = false, autoSwitchTab = false } = {}) {
+  const expectedEnv = envConfig.env;
+  const expectedSheetId = getActiveSheetId();
+  if (!isSignedIn() || !isValidSheetId(expectedSheetId)) {
+    refreshIdleSyncPill();
+    return false;
+  }
+  try {
+    const { state: remoteState } = await fetchStateFromSheet(expectedSheetId, expectedEnv);
+    if (envConfig.env !== expectedEnv || getActiveSheetId() !== expectedSheetId) {
+      return false;
+    }
+    state = remoteState;
+    saveEnvState(expectedEnv, state, expectedSheetId);
+    ensureValidMobileParticipant();
+    if (autoSwitchTab) {
+      currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
+    } else if (!hasAnyConfiguredParticipant(state)) {
+      currentTab = 'setup';
+    }
+    if (!silent) {
+      showToast('Synced with Google Sheet!', 'success');
+    }
+    renderActiveView();
+    if (adminOpen) renderAdmin();
+    return true;
+  } catch (err) {
+    if (envConfig.env === expectedEnv && getActiveSheetId() === expectedSheetId) {
+      showToast(`Could not load Google Sheet: ${err.message}`, 'error');
+    }
+    return false;
+  }
+}
 function openAdmin() {
   adminOpen = true;
   renderAdmin();
@@ -734,7 +808,12 @@ async function handleCreateBothSheets() {
 
     envConfig.prodSheetId = prodRes.spreadsheetId;
     envConfig.testSheetId = testRes.spreadsheetId;
+    envConfig.prodSheetOverride = true;
+    envConfig.testSheetOverride = true;
     saveEnvConfig(envConfig);
+    saveEnvState('prod', finalInitial, prodRes.spreadsheetId);
+    saveEnvState('test', testInitial, testRes.spreadsheetId);
+    state = loadEnvState(envConfig.env, getActiveSheetId());
     refreshIdleSyncPill();
     showToast('Created Final & Test Sheets and saved both IDs!', 'success');
   } catch (err) {
@@ -762,7 +841,10 @@ async function handleCreateFinalSheet() {
       initialState: finalInitial
     });
     envConfig.prodSheetId = res.spreadsheetId;
+    envConfig.prodSheetOverride = true;
     saveEnvConfig(envConfig);
+    saveEnvState('prod', finalInitial, res.spreadsheetId);
+    if (envConfig.env === 'prod') state = finalInitial;
     refreshIdleSyncPill();
     showToast('Created new Final Sheet!', 'success');
   } catch (err) {
@@ -791,7 +873,10 @@ async function handleCreateTestSheet() {
       initialState: testInitial
     });
     envConfig.testSheetId = res.spreadsheetId;
+    envConfig.testSheetOverride = true;
     saveEnvConfig(envConfig);
+    saveEnvState('test', testInitial, res.spreadsheetId);
+    if (envConfig.env === 'test') state = testInitial;
     refreshIdleSyncPill();
     showToast('Created new Test Sandbox Sheet!', 'success');
   } catch (err) {
@@ -813,7 +898,7 @@ function switchEnvironment(nextEnv) {
 
   envConfig.env = targetEnv;
   saveEnvConfig(envConfig);
-  state = loadEnvState(envConfig.env);
+  state = loadEnvState(envConfig.env, getActiveSheetId());
 
   if (targetEnv === 'prod') {
     activeDay = prodViewSnapshot.activeDay || 1;
@@ -835,12 +920,17 @@ function switchEnvironment(nextEnv) {
   refreshIdleSyncPill();
   renderActiveView();
   renderAdmin();
+
+  if (isSignedIn() && isValidSheetId(getActiveSheetId())) {
+    syncActiveSheet({ silent: false, autoSwitchTab: true });
+  }
 }
 
 function handleSwitchToTest(rawTestId) {
   const extracted = extractSpreadsheetId(rawTestId || '');
-  if (extracted) {
+  if (extracted && extracted !== envConfig.testSheetId) {
     envConfig.testSheetId = extracted;
+    envConfig.testSheetOverride = true;
   }
   switchEnvironment('test');
   showToast('Switched to Admin Test Sandbox.');
@@ -852,8 +942,15 @@ function handleReturnToProd() {
 }
 
 function handleUpdateProdSheetId(rawProdId) {
-  envConfig.prodSheetId = extractSpreadsheetId(rawProdId || '');
+  const extracted = extractSpreadsheetId(rawProdId || '');
+  envConfig.prodSheetId = extracted;
+  envConfig.prodSheetOverride = Boolean(extracted);
   saveEnvConfig(envConfig);
+  if (envConfig.env === 'prod') {
+    state = loadEnvState('prod', extracted);
+    currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
+    ensureValidMobileParticipant();
+  }
   refreshIdleSyncPill();
   updateHeaderAndRibbon();
   showToast(
@@ -862,15 +959,29 @@ function handleUpdateProdSheetId(rawProdId) {
   );
   renderActiveView();
   renderAdmin();
+  if (envConfig.env === 'prod' && isSignedIn() && isValidSheetId(extracted)) {
+    syncActiveSheet({ silent: false, autoSwitchTab: true });
+  }
 }
 
 function handleUpdateTestSheetId(rawTestId) {
-  envConfig.testSheetId = extractSpreadsheetId(rawTestId || '');
+  const extracted = extractSpreadsheetId(rawTestId || '');
+  envConfig.testSheetId = extracted;
+  envConfig.testSheetOverride = Boolean(extracted);
   saveEnvConfig(envConfig);
+  if (envConfig.env === 'test') {
+    state = loadEnvState('test', extracted);
+    currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
+    ensureValidMobileParticipant();
+  }
   refreshIdleSyncPill();
   updateHeaderAndRibbon();
   showToast('Test Backing Sheet ID saved.', 'success');
+  renderActiveView();
   renderAdmin();
+  if (envConfig.env === 'test' && isSignedIn() && isValidSheetId(extracted)) {
+    syncActiveSheet({ silent: false, autoSwitchTab: true });
+  }
 }
 
 async function handleRunRoundTrip(rawTestId) {
@@ -900,7 +1011,7 @@ async function handleRunRoundTrip(rawTestId) {
 async function applySeededTestState(nextState, targetTab, targetDay, label) {
   if (envConfig.env !== 'test') return;
   state = nextState;
-  saveEnvState('test', state);
+  saveEnvState('test', state, envConfig.testSheetId);
   lastUndo = null;
   celebrationBanner = null;
   ensureValidMobileParticipant();
@@ -913,10 +1024,10 @@ async function applySeededTestState(nextState, targetTab, targetDay, label) {
       await saveAllToSheet({ env: 'test', sheetId: testSheetId, state });
       showToast(`${label} & pushed to Test Sheet.`, 'success');
     } catch (err) {
-      showToast(`${label} locally. Sheet push failed: ${err.message}`, 'error');
+      showToast(`Test Sheet push failed: ${err.message}`, 'error');
     }
   } else {
-    showToast(`${label} locally.`, 'success');
+    showToast(`${label}. Connect & sign in to sync Test Sheet.`, 'info');
   }
 
   adminOpen = false;
@@ -1012,6 +1123,10 @@ initConfetti(dom.confettiCanvas);
 
 dom.navButtons.forEach(btn => {
   btn.addEventListener('click', () => {
+    if (!isSignedIn()) {
+      showToast('Please sign in with Google first.', 'error');
+      return;
+    }
     const target = btn.getAttribute('data-nav');
     if (target) navigateTo(target);
   });
@@ -1058,20 +1173,7 @@ document.addEventListener('keydown', e => {
 refreshIdleSyncPill();
 renderActiveView();
 
-// Auto-sync from Final Sheet when already signed in on load
-const initialProdSheetId = envConfig.env === 'prod' ? envConfig.prodSheetId : '';
-if (isValidSheetId(initialProdSheetId) && isSignedIn()) {
-  fetchStateFromSheet(initialProdSheetId, 'prod')
-    .then(({ state: remoteState }) => {
-      if (envConfig.env !== 'prod') return;
-      state = remoteState;
-      saveEnvState('prod', state);
-      currentTab = hasAnyConfiguredParticipant(state) ? 'tracker' : 'setup';
-      ensureValidMobileParticipant();
-      renderActiveView();
-      showToast('Synced with Google Sheet!', 'success');
-    })
-    .catch(err => {
-      showToast(`Could not load Google Sheet: ${err.message}`, 'error');
-    });
+// Auto-sync from active Sheet (prod OR test) when already signed in on load
+if (isValidSheetId(getActiveSheetId()) && isSignedIn()) {
+  syncActiveSheet({ silent: false, autoSwitchTab: true });
 }

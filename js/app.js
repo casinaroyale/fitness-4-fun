@@ -1196,7 +1196,7 @@ function handleSeedFull5Day(sheetLabel) {
 
 function handleClearLogs(sheetLabel) {
   const ok = window.confirm(
-    `Clear ALL Days 1–5 logs and reset start date on ${sheetLabel}?\nThis cannot be undone and affects everyone sharing this Sheet.`
+    `Clear ALL Days 1–5 logs, daily targets, and start date on ${sheetLabel}?\nThis cannot be undone and affects everyone sharing this Sheet.`
   );
   if (!ok) return;
   const cleared = {
@@ -1204,11 +1204,11 @@ function handleClearLogs(sheetLabel) {
     startDate: '',
     participants: state.participants.map(p => ({
       ...p,
-      targets: { ...p.targets }
+      targets: { pushups: null, pullups: null, squats: null }
     })),
     logs: createEmptyLogs()
   };
-  applySeededState(cleared, 'tracker', 1, 'Cleared all logs');
+  applySeededState(cleared, 'setup', 1, 'Cleared all logs & targets');
 }
 
 function handlePreviewTier(tier) {

@@ -227,7 +227,7 @@ export function renderSetupView(container, ctx) {
         <div>
           <h2 class="section-heading">Daily Targets</h2>
           <p class="section-sub">
-            Pick your own pace for Days 1&ndash;5 &mdash; nothing is pre-filled, and you can leave any move blank or 0 to skip it.
+            Pick your own pace for the next 5 days.
           </p>
         </div>
 

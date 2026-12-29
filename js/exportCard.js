@@ -45,16 +45,19 @@ export function exportRecapPng(state) {
 
   // Eyebrow pill
   ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, 84, 88, 300, 48, 24);
+  roundRect(ctx, 84, 88, 390, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#E86F52';
   ctx.font = 'bold 22px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('5-DAY RECAP KEEPSAKE', 112, 120);
+  ctx.fillText('FITNESS 4 FUN · 5-DAY RECAP', 112, 120);
 
   // Title
+  const cardTitle = state.challengeTitle || 'Welcome 2027 Fitness Challenge';
   ctx.fillStyle = '#2C2520';
-  ctx.font = 'bold 58px Georgia, serif';
-  ctx.fillText(state.challengeTitle || '5-Day Together', 84, 212);
+  ctx.font = cardTitle.length > 22
+    ? 'bold 46px Georgia, serif'
+    : 'bold 58px Georgia, serif';
+  ctx.fillText(cardTitle, 84, 212);
 
   // Subtitle names
   ctx.fillStyle = '#6E6259';
@@ -218,7 +221,7 @@ export function exportRecapPng(state) {
   );
 
   const link = document.createElement('a');
-  link.download = '5-day-together-recap.png';
+  link.download = 'fitness-4-fun-recap.png';
   link.href = c.toDataURL('image/png');
   document.body.appendChild(link);
   link.click();

@@ -1,5 +1,6 @@
 import {
   EXERCISES,
+  MAX_DAILY_REPS,
   escapeHtml,
   extractSpreadsheetId,
   formatParticipantNamesList,
@@ -13,59 +14,62 @@ import {
   isValidSheetId
 } from '../sheetsSync.js';
 
-function parseTargetInput(raw) {
+function parseTargetInput(raw, badInput = false) {
+  if (badInput) {
+    return {
+      ok: false,
+      error: `Enter a whole number between 0 and ${MAX_DAILY_REPS.toLocaleString()}, or leave blank to skip.`
+    };
+  }
   const trimmed = String(raw ?? '').trim();
   if (trimmed === '') return { ok: true, value: null };
   if (!/^\d+$/.test(trimmed)) {
-    return { ok: false, error: 'Targets must be whole numbers (0 or blank to skip).' };
+    return {
+      ok: false,
+      error: `Enter a whole number between 0 and ${MAX_DAILY_REPS.toLocaleString()}, or leave blank to skip.`
+    };
   }
   const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < 0) {
-    return { ok: false, error: 'Targets must be whole numbers (0 or blank to skip).' };
+  if (!Number.isSafeInteger(num) || num < 0 || num > MAX_DAILY_REPS) {
+    return {
+      ok: false,
+      error: `Enter a whole number between 0 and ${MAX_DAILY_REPS.toLocaleString()}, or leave blank to skip.`
+    };
   }
   if (num === 0) return { ok: true, value: null };
   return { ok: true, value: num };
 }
 
-function renderConnectSheetCard({ activeSheetId, provisioning, signedIn }) {
+function renderSheetFooterCard({ provisioning }) {
+  return `
+    <section class="setup-sheet-footer" aria-label="Google Sheet and Account">
+      <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--complete-dark);">
+        <span aria-hidden="true">&#10003;</span>
+        <span>Google Sheet connected</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <button id="btn-sheet-sync" type="button" class="btn btn-soft btn-sm tap-spring" ${provisioning ? 'disabled' : ''}>
+          Refresh from Sheet
+        </button>
+        <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring">
+          Sign out
+        </button>
+      </div>
+    </section>
+  `;
+}
+
+function renderConnectSheetCard({ activeSheetId, provisioning }) {
   const normalizedSheetId = extractSpreadsheetId(activeSheetId);
   const hasSheet = isValidSheetId(normalizedSheetId);
 
-  // Connected & ready (hasSheet && signedIn)
-  if (hasSheet && signedIn) {
+  if (hasSheet) {
     return `
       <section class="card stack-md" aria-label="Connect Google Sheet">
-        <div class="tracker-top-row">
+        <div>
           <h2 class="section-heading">Connect Google Sheet</h2>
+          <p class="section-sub">Sign in with Google to sync your targets and reps.</p>
         </div>
-
-        <div class="admin-result-box admin-result-pass" role="status" style="font-size:14px;">
-          &#10003; Connected to Google Sheet
-        </div>
-
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <button id="btn-sheet-sync" type="button" class="btn btn-teal btn-sm tap-spring">
-            Sync Now
-          </button>
-          <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring">
-            Sign out
-          </button>
-        </div>
-      </section>
-    `;
-  }
-
-  // Default sheet configured, user not signed in (hasSheet && !signedIn)
-  if (hasSheet && !signedIn) {
-    return `
-      <section class="card stack-md" aria-label="Connect Google Sheet">
-        <div class="tracker-top-row">
-          <div>
-            <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">Sign in with Google to sync your targets and reps.</p>
-          </div>
-        </div>
-
         <div>
           <button
             id="btn-google-signin-sync"
@@ -78,7 +82,6 @@ function renderConnectSheetCard({ activeSheetId, provisioning, signedIn }) {
     `;
   }
 
-  // Fallback only if no default sheet is configured (!hasSheet)
   return `
     <section class="card stack-md" aria-label="Connect Google Sheet">
       <div>
@@ -87,7 +90,6 @@ function renderConnectSheetCard({ activeSheetId, provisioning, signedIn }) {
           Sign in with Google to automatically create and connect your private 5-day spreadsheet.
         </p>
       </div>
-
       <div>
         <button
           id="btn-guided-setup-sheet"
@@ -105,10 +107,10 @@ export function renderSetupView(container, ctx) {
     state,
     activeSheetId,
     provisioning = false,
+    saving = false,
     onSaveTargets,
     onAddParticipant,
     onRemoveParticipant,
-    onStartLogging,
     onGuidedSignInAndSetup,
     onSignInToSync,
     onSignOut,
@@ -120,6 +122,12 @@ export function renderSetupView(container, ctx) {
   const namesList = formatParticipantNamesList(state.participants);
   const canRemove = state.participants.length > 1;
   const signedIn = isSignedIn();
+  const hasSheet = isValidSheetId(extractSpreadsheetId(activeSheetId));
+  const isConnected = hasSheet && signedIn;
+
+  const ctaLabel = saving
+    ? 'Saving…'
+    : (anyConfigured ? 'Save & Back to Log \u2192' : 'Save & Start Logging \u2192');
 
   const participantCardsHtml = state.participants
     .map(p => {
@@ -129,9 +137,10 @@ export function renderSetupView(container, ctx) {
       const configured = hasParticipantTargets(p);
       const statusSubtitle = configured
         ? (activeCount < EXERCISES.length
-          ? `Ready — tracking ${activeCount} of ${EXERCISES.length} moves across all 5 days.`
-          : 'Ready — same daily target applies to all 5 days.')
-        : "Enter your daily targets (leave blank or 0 for any move you're skipping).";
+          ? `Tracking ${activeCount} of ${EXERCISES.length} moves across all 5 days.`
+          : 'Same daily target applies to all 5 days.')
+        : 'Leave blank or 0 to skip a move.';
+
       const inputsHtml = EXERCISES.map(ex => {
         const val = p.targets?.[ex.key];
         const valueAttr = val === null || val === undefined ? '' : String(val);
@@ -144,13 +153,14 @@ export function renderSetupView(container, ctx) {
               id="target-${escapeHtml(p.id)}-${ex.key}"
               type="number"
               min="0"
+              max="${MAX_DAILY_REPS}"
               step="1"
               inputmode="numeric"
               class="text-input tabular"
               data-participant-id="${escapeHtml(p.id)}"
               data-target-key="${ex.key}"
               value="${escapeHtml(valueAttr)}"
-              placeholder="Target"
+              placeholder="&mdash;"
               aria-label="${escapeHtml(p.name)} daily ${ex.label} target"
             />
           </div>
@@ -164,21 +174,20 @@ export function renderSetupView(container, ctx) {
           style="background:${pal.soft};border-color:${pal.border};"
         >
           <div class="participant-header">
-            <div class="participant-identity" style="flex:1;">
-              <div class="avatar-circle" style="background:${pal.color};">${escapeHtml(initial)}</div>
-              <div style="flex:1;min-width:0;">
-                <label class="field-label" for="name-${escapeHtml(p.id)}" style="margin-bottom:2px;">Name</label>
+            <div class="participant-identity" style="flex:1;min-width:0;">
+              <div class="avatar-circle" style="background:${pal.color};" aria-hidden="true">${escapeHtml(initial)}</div>
+              <div class="setup-name-row" style="flex:1;">
                 <input
                   id="name-${escapeHtml(p.id)}"
                   type="text"
-                  class="text-input"
-                  style="padding:7px 10px;background:#FFFFFF;"
+                  class="setup-name-input"
                   data-participant-id="${escapeHtml(p.id)}"
                   data-name-input="true"
                   value="${escapeHtml(p.name)}"
                   maxlength="32"
                   placeholder="Name"
-                  aria-label="Participant name"
+                  aria-label="Participant name for ${escapeHtml(p.name)}"
+                  title="Tap to rename"
                 />
               </div>
             </div>
@@ -204,36 +213,26 @@ export function renderSetupView(container, ctx) {
 
   container.innerHTML = `
     <div class="stack-lg">
+      <h1 class="sr-only">Setup &amp; Daily Targets</h1>
+
       ${!anyConfigured ? `
         <section class="unbiased-banner" aria-label="Welcome">
           <h2>Welcome, ${escapeHtml(namesList)}</h2>
           <p>
             Pick your own pace for the next 5 days. Nothing is pre-filled — enter the daily
-            pushups, pullups, and squats targets that feel right for each of you, then save to start logging together.
+            targets that feel right for each of you (leave blank or 0 to skip a move).
           </p>
         </section>
       ` : ''}
 
-      ${renderConnectSheetCard({ activeSheetId, provisioning, signedIn })}
+      ${!isConnected ? renderConnectSheetCard({ activeSheetId, provisioning }) : ''}
 
       <section class="card stack-md">
         <div>
-          <h2 class="section-heading">Challenge &amp; Daily Targets</h2>
+          <h2 class="section-heading">Daily Targets</h2>
           <p class="section-sub">
-            Your same daily target applies across Days 1–5. Add more friends or edit names anytime.
+            Same daily target applies across Days 1&ndash;5. Leave blank or 0 to skip any move.
           </p>
-        </div>
-
-        <div>
-          <label class="field-label" for="setup-challenge-title">Challenge Title</label>
-          <input
-            id="setup-challenge-title"
-            type="text"
-            class="text-input"
-            maxlength="48"
-            value="${escapeHtml(state.challengeTitle)}"
-            placeholder="Welcome 2027 Fitness Challenge"
-          />
         </div>
 
         <div class="setup-participants-grid">
@@ -260,21 +259,31 @@ export function renderSetupView(container, ctx) {
           >+ Add Participant</button>
         </div>
 
+        <div style="padding-top:4px;border-top:1px solid var(--border);">
+          <label class="field-label" for="setup-challenge-title">Challenge Title</label>
+          <input
+            id="setup-challenge-title"
+            type="text"
+            class="text-input"
+            maxlength="48"
+            value="${escapeHtml(state.challengeTitle)}"
+            placeholder="Welcome 2027 Fitness Challenge"
+          />
+        </div>
+
         <div id="setup-validation-msg" class="admin-result-box admin-result-fail hidden" role="alert"></div>
 
         <div class="setup-actions-row">
-          <button id="btn-save-targets" type="button" class="btn btn-primary tap-spring">
-            Save Targets
+          <button id="btn-save-targets" type="button" class="btn btn-teal tap-spring" ${saving ? 'disabled' : ''}>
+            ${escapeHtml(ctaLabel)}
           </button>
-          ${anyConfigured ? `
-            <button id="btn-start-logging" type="button" class="btn btn-teal tap-spring">
-              Start Logging &rarr;
-            </button>
-          ` : `
-            <span class="section-sub" style="margin:0;">Save at least one daily target to unlock Daily Log.</span>
-          `}
+          ${!anyConfigured ? `
+            <span class="section-sub" style="margin:0;">Save at least one target to unlock Daily Log.</span>
+          ` : ''}
         </div>
       </section>
+
+      ${isConnected ? renderSheetFooterCard({ provisioning }) : ''}
     </div>
   `;
 
@@ -283,7 +292,6 @@ export function renderSetupView(container, ctx) {
   const newNameInput = container.querySelector('#new-participant-name');
   const addBtn = container.querySelector('#btn-add-participant');
   const saveTargetsBtn = container.querySelector('#btn-save-targets');
-  const startLoggingBtn = container.querySelector('#btn-start-logging');
 
   const showValidationError = msg => {
     if (!validationBox) return;
@@ -311,8 +319,9 @@ export function renderSetupView(container, ctx) {
         const el = container.querySelector(
           `input[data-target-key="${ex.key}"][data-participant-id="${CSS.escape(p.id)}"]`
         );
+        const badInput = Boolean(el?.validity?.badInput);
         const raw = el ? el.value : (p.targets?.[ex.key] ?? '');
-        const parsed = parseTargetInput(raw);
+        const parsed = parseTargetInput(raw, badInput);
         if (!parsed.ok) {
           if (strict) {
             return {
@@ -373,10 +382,6 @@ export function renderSetupView(container, ctx) {
       startDate: draft.startDate,
       participants: draft.participants
     });
-  });
-
-  startLoggingBtn?.addEventListener('click', () => {
-    onStartLogging();
   });
 
   const handleAddParticipant = () => {

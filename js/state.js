@@ -48,7 +48,7 @@ export function createEmptyLogs() {
 
 export function createInitialState() {
   return {
-    challengeTitle: '5-Day Together',
+    challengeTitle: 'Welcome 2027 Fitness Challenge',
     startDate: '',
     participants: [
       {
@@ -133,9 +133,12 @@ export function normalizeState(raw) {
   const base = createInitialState();
   if (!raw || typeof raw !== 'object') return base;
 
-  const challengeTitle = typeof raw.challengeTitle === 'string' && raw.challengeTitle.trim()
+  const rawTitle = typeof raw.challengeTitle === 'string' && raw.challengeTitle.trim()
     ? raw.challengeTitle.trim()
     : base.challengeTitle;
+  const challengeTitle = rawTitle === '5-Day Together'
+    ? 'Welcome 2027 Fitness Challenge'
+    : rawTitle;
   const startDate = typeof raw.startDate === 'string' ? raw.startDate.trim() : '';
 
   const rawParticipants = Array.isArray(raw.participants) && raw.participants.length > 0
@@ -509,7 +512,7 @@ function cloneParticipantsWithTestTargets(existingParticipants) {
 
 export function createFreshDay1TestState(existingParticipants) {
   return {
-    challengeTitle: '5-Day Together (Test)',
+    challengeTitle: 'Welcome 2027 Fitness Challenge (Test)',
     startDate: new Date().toISOString().slice(0, 10),
     participants: cloneParticipantsWithTestTargets(existingParticipants),
     logs: createEmptyLogs()
@@ -543,7 +546,7 @@ export function createNearGoalDay3TestState(existingParticipants) {
   });
 
   return {
-    challengeTitle: '5-Day Together (Test)',
+    challengeTitle: 'Welcome 2027 Fitness Challenge (Test)',
     startDate: new Date().toISOString().slice(0, 10),
     participants,
     logs
@@ -576,7 +579,7 @@ export function createFull5DayTestState(existingParticipants) {
   }
 
   return {
-    challengeTitle: '5-Day Together (Test)',
+    challengeTitle: 'Welcome 2027 Fitness Challenge (Test)',
     startDate: new Date().toISOString().slice(0, 10),
     participants,
     logs

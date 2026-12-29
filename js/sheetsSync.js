@@ -17,6 +17,8 @@ const syncLog = [];
 const pendingLogTimers = new Map();
 const offlineQueue = new Map();
 const sheetWriteChains = new Map();
+let globalClearEpoch = 0;
+const scopedClearEpochs = new Map();
 let statusListener = null;
 let syncLogListener = null;
 let authListener = null;
@@ -303,7 +305,17 @@ function formatTargetCell(val) {
 function parseStartDateCell(val) {
   const s = String(val ?? '').trim();
   if (!s) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const isoPrefix = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoPrefix) return isoPrefix[1];
+  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (dmy) {
+    const first = Number(dmy[1]);
+    const second = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    if (first > 12 && first <= 31 && second >= 1 && second <= 12) {
+      return `${String(year).padStart(4, '0')}-${String(second).padStart(2, '0')}-${String(first).padStart(2, '0')}`;
+    }
+  }
   const parsed = new Date(s);
   if (!Number.isNaN(parsed.getTime())) {
     const y = parsed.getFullYear();
@@ -312,6 +324,13 @@ function parseStartDateCell(val) {
     return `${y}-${m}-${d}`;
   }
   return '';
+}
+
+function parseRepCell(val) {
+  if (val === '' || val === null || val === undefined) return 0;
+  const cleaned = typeof val === 'string' ? val.replace(/,/g, '').trim() : val;
+  if (cleaned === '') return 0;
+  return Math.max(0, Math.floor(Number(cleaned) || 0));
 }
 
 function buildSettingsRows(state) {
@@ -424,13 +443,13 @@ function parseValueRangesToState(valueRanges = []) {
     if (!Array.isArray(row) || row.length < 2) return;
     const rawDay = String(row[0] ?? '').trim();
     if (idx === 0 && rawDay.toLowerCase() === 'day') return;
-    const day = Math.floor(Number(rawDay));
+    const day = Math.floor(Number(rawDay.replace(/,/g, '')));
     const pid = String(row[1] ?? '').trim();
     if (day >= 1 && day <= 5 && pid) {
       logs[day][pid] = {
-        pushups: Math.max(0, Math.floor(Number(row[2]) || 0)),
-        pullups: Math.max(0, Math.floor(Number(row[3]) || 0)),
-        squats: Math.max(0, Math.floor(Number(row[4]) || 0))
+        pushups: parseRepCell(row[2]),
+        pullups: parseRepCell(row[3]),
+        squats: parseRepCell(row[4])
       };
     }
   });
@@ -611,7 +630,7 @@ export async function fetchStateFromSheet(sheetId) {
     throw new Error('Please enter a valid Google Sheet ID or URL.');
   }
   const apiBase = getSheetsApiBase();
-  const batchGetUrl = `${apiBase}/${id}/values:batchGet?ranges=Settings!A:B&ranges=Participants!A:G&ranges=Logs!A:F`;
+  const batchGetUrl = `${apiBase}/${id}/values:batchGet?ranges=Settings!A:B&ranges=Participants!A:G&ranges=Logs!A:F&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`;
 
   emitSyncStatus('syncing', 'Syncing…');
   let res;
@@ -658,9 +677,32 @@ async function clearTrailingRanges(id, ranges) {
       silentError: true
     });
   } catch (err) {
-    // Google Sheets returns HTTP 400 if a trailing range starts beyond the current grid size
-    if (err?.status === 400) return;
-    throw err;
+    // Google Sheets returns HTTP 400 if any trailing range starts beyond the current grid size
+    if (err?.status !== 400) {
+      if (err?.status && err.status !== 401) {
+        recordSyncEvent({ action: 'batchClear trailing', status: `HTTP ${err.status}`, latencyMs: 0, detail: err.message });
+        emitSyncStatus('error', 'Sync Error');
+      }
+      throw err;
+    }
+    if (ranges.length <= 1) return;
+    for (const range of ranges) {
+      try {
+        await sheetsFetch(`${apiBase}/${id}/values:batchClear`, {
+          method: 'POST',
+          body: { ranges: [range] },
+          actionLabel: 'batchClear trailing',
+          silentError: true
+        });
+      } catch (singleErr) {
+        if (singleErr?.status === 400) continue;
+        if (singleErr?.status && singleErr.status !== 401) {
+          recordSyncEvent({ action: 'batchClear trailing', status: `HTTP ${singleErr.status}`, latencyMs: 0, detail: singleErr.message });
+          emitSyncStatus('error', 'Sync Error');
+        }
+        throw singleErr;
+      }
+    }
   }
 }
 
@@ -726,11 +768,42 @@ function upsertLogRow(args) {
   return enqueueSheetWrite(args.sheetId, () => upsertLogRowUnserialized(args));
 }
 
+function bumpScopedEpoch(key) {
+  scopedClearEpochs.set(key, (scopedClearEpochs.get(key) || 0) + 1);
+}
+
+function hasPayloadClearEpochAdvanced(payload) {
+  if (payload.globalEpoch !== undefined && payload.globalEpoch !== globalClearEpoch) {
+    return true;
+  }
+  if (
+    payload.sheetEpoch !== undefined &&
+    payload.sheetEpoch !== (scopedClearEpochs.get(payload.sheetId) || 0)
+  ) {
+    return true;
+  }
+  if (
+    payload.participantEpoch !== undefined &&
+    payload.participantEpoch !== (scopedClearEpochs.get(`${payload.sheetId}:${payload.participantId}`) || 0)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function clearPendingSyncs(sheetId = '', { participantId = '' } = {}) {
   const normId = extractSpreadsheetId(sheetId);
+  const pid = String(participantId || '').trim();
+  if (!normId) {
+    globalClearEpoch += 1;
+  } else if (!pid) {
+    bumpScopedEpoch(normId);
+  } else {
+    bumpScopedEpoch(`${normId}:${pid}`);
+  }
   const matches = (key, payload) => {
     if (normId && payload.sheetId !== normId) return false;
-    if (participantId && payload.participantId !== participantId) return false;
+    if (pid && payload.participantId !== pid) return false;
     return true;
   };
   for (const [key, entry] of Array.from(pendingLogTimers.entries())) {
@@ -759,10 +832,13 @@ async function executeQueuedLogPayload(key, payload, isRetry = false) {
     offlineQueue.delete(key);
     return true;
   } catch (err) {
-    // Preserve payload in offlineQueue even on 401/AUTH_EXPIRED so re-sign-in flushes it
-    offlineQueue.set(key, payload);
-    if (!navigator.onLine) {
-      emitSyncStatus('offline', 'Offline · Queued');
+    // Skip re-queuing if this sheet or participant was cleared/removed while the request was in flight
+    if (!hasPayloadClearEpochAdvanced(payload)) {
+      // Preserve payload in offlineQueue even on 401/AUTH_EXPIRED so re-sign-in flushes it
+      offlineQueue.set(key, payload);
+      if (!navigator.onLine) {
+        emitSyncStatus('offline', 'Offline · Queued');
+      }
     }
     return false;
   }
@@ -791,7 +867,10 @@ export function queueLogSave({ sheetId, day, participantId, counts }) {
       pullups: Math.max(0, Math.floor(Number(counts?.pullups) || 0)),
       squats: Math.max(0, Math.floor(Number(counts?.squats) || 0))
     },
-    actionLabel: `D${day}·${participantId}`
+    actionLabel: `D${day}·${participantId}`,
+    globalEpoch: globalClearEpoch,
+    sheetEpoch: scopedClearEpochs.get(id) || 0,
+    participantEpoch: scopedClearEpochs.get(`${id}:${participantId}`) || 0
   };
 
   if (!isSignedIn()) {
@@ -810,7 +889,7 @@ export function queueLogSave({ sheetId, day, participantId, counts }) {
 }
 
 export async function flushPendingLogSaves(sheetId = '') {
-  if (!isSignedIn()) return;
+  if (!isSignedIn()) return false;
   const normId = extractSpreadsheetId(sheetId);
 
   const due = [];
@@ -826,9 +905,12 @@ export async function flushPendingLogSaves(sheetId = '') {
     due.push([key, payload, true]);
   }
 
+  let allOk = true;
   for (const [key, payload, isRetry] of due) {
-    await executeQueuedLogPayload(key, payload, isRetry);
+    const ok = await executeQueuedLogPayload(key, payload, isRetry);
+    if (!ok) allOk = false;
   }
+  return allOk;
 }
 
 async function batchUpdateWithEnsureTabs(id, data, actionLabel) {
@@ -882,20 +964,13 @@ export function saveConfigToSheet({ sheetId, state }) {
   return enqueueSheetWrite(id, async () => {
     const startedAll = performance.now();
     emitSyncStatus('syncing', 'Saving…');
-    const sRows = buildSettingsRows(state);
     const pRows = buildParticipantsRows(state);
     const res = await batchUpdateWithEnsureTabs(
       id,
-      [
-        { range: 'Settings!A1', values: sRows },
-        { range: 'Participants!A1', values: pRows }
-      ],
+      [{ range: 'Participants!A1', values: pRows }],
       'saveConfig'
     );
-    await clearTrailingRanges(id, [
-      `Settings!A${sRows.length + 1}:B`,
-      `Participants!A${pRows.length + 1}:G`
-    ]);
+    await clearTrailingRanges(id, [`Participants!A${pRows.length + 1}:G`]);
     emitSyncStatus('synced', 'Synced ✓');
     return { data: res.data, latencyMs: performance.now() - startedAll };
   });
@@ -930,7 +1005,7 @@ export function saveAllToSheet({ sheetId, state }) {
 }
 
 export async function flushOfflineQueue(sheetId = '') {
-  await flushPendingLogSaves(sheetId);
+  return flushPendingLogSaves(sheetId);
 }
 
 export async function runLiveRoundTripTest(sheetId, currentState) {

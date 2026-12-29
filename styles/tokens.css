@@ -11,14 +11,16 @@
   --ink: #2C2520;
   --ink-soft: #4F453E;
   --muted: #6E6259;
-  --muted-light: #9A8C81;
+  --muted-light: #75685E;
 
   /* Exercise Accents */
   --pushups: #EF6348;
   --pushups-soft: #FDECE7;
   --pullups: #2A9D8F;
+  --pullups-dark: #1D7469;
   --pullups-soft: #E5F5F2;
   --squats: #E59F24;
+  --squats-dark: #8C5B05;
   --squats-soft: #FDF4E1;
 
   /* Milestone & Status */

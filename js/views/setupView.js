@@ -1,176 +1,73 @@
 import {
   EXERCISES,
-  buildSpreadsheetWebUrl,
   escapeHtml,
   extractSpreadsheetId,
   formatParticipantNamesList,
+  getActiveExercisesForParticipant,
   getParticipantPalette,
   hasAnyConfiguredParticipant,
   hasParticipantTargets
 } from '../state.js';
 import {
-  buildPartnerShareUrl,
-  isMockSheetsMode,
   isSignedIn,
   isValidSheetId
 } from '../sheetsSync.js';
 
-function copyTextWithFallback(text) {
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
-  }
-  return legacyCopy(text);
-}
-
-function legacyCopy(text) {
-  return new Promise((resolve, reject) => {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.setAttribute('readonly', '');
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      if (ok) resolve();
-      else reject(new Error('Copy command failed.'));
-    } catch (err) {
-      reject(err);
-    }
-  });
-}
-
-function parseStrictPositiveIntOrNull(raw) {
+function parseTargetInput(raw) {
   const trimmed = String(raw ?? '').trim();
   if (trimmed === '') return { ok: true, value: null };
-  if (!/^\d+$/.test(trimmed)) return { ok: false, error: 'Targets must be whole numbers (1 or higher).' };
-  const num = Number(trimmed);
-  if (!Number.isSafeInteger(num) || num < 1) {
-    return { ok: false, error: 'Targets must be whole numbers (1 or higher).' };
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false, error: 'Targets must be whole numbers (0 or blank to skip).' };
   }
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < 0) {
+    return { ok: false, error: 'Targets must be whole numbers (0 or blank to skip).' };
+  }
+  if (num === 0) return { ok: true, value: null };
   return { ok: true, value: num };
 }
 
-function renderClientIdInlineHtml(envConfig, mockMode) {
-  const hasClientId = Boolean(String(envConfig.googleClientId || '').trim());
-  if (hasClientId || mockMode) return '';
-  return `
-    <div class="stack-sm">
-      <div>
-        <label class="field-label" for="setup-client-id">Google OAuth Client ID</label>
-        <input
-          id="setup-client-id"
-          type="text"
-          class="text-input mono-input"
-          value=""
-          placeholder="1234567890-xxxx.apps.googleusercontent.com"
-          autocomplete="off"
-          spellcheck="false"
-        />
-      </div>
-      <details class="guide-box" style="padding:10px 14px;">
-        <summary style="cursor:pointer;font-weight:700;color:var(--ink);font-size:12px;">
-          How to get a Client ID (2 min)
-        </summary>
-        <ol style="font-size:12px;">
-          <li>In <strong>Google Cloud Console</strong>, create a project and enable the <strong>Google Sheets API</strong>.</li>
-          <li>Under <strong>OAuth consent screen</strong> (External), add your emails as Test Users.</li>
-          <li>Create an <strong>OAuth Client ID (Web application)</strong> with Authorized JavaScript Origin <code>https://casinaroyale.github.io</code> (and <code>http://localhost:8080</code> for local testing), then paste the Client ID above.</li>
-        </ol>
-      </details>
-    </div>
-  `;
-}
-
-function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn, mockMode }) {
+function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn }) {
   const isTest = envConfig.env === 'test';
   const normalizedSheetId = extractSpreadsheetId(activeSheetId);
   const hasSheet = isValidSheetId(normalizedSheetId);
-  const sheetWebUrl = buildSpreadsheetWebUrl(normalizedSheetId);
-  const inlineClientIdHtml = renderClientIdInlineHtml(envConfig, mockMode);
 
-  // State C — Connected & ready (hasSheet && signedIn)
+  // Connected & ready (hasSheet && signedIn)
   if (hasSheet && signedIn) {
     return `
       <section class="card stack-md" aria-label="Connect Google Sheet">
         <div class="tracker-top-row">
-          <div>
-            <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">Your reps and targets sync privately to your Google Sheet.</p>
-          </div>
+          <h2 class="section-heading">Connect Google Sheet</h2>
           ${isTest ? `<span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>` : ''}
         </div>
 
         <div class="admin-result-box admin-result-pass" role="status" style="font-size:14px;">
-          &#10003; Connected to your private Google Sheet
+          &#10003; Connected to Google Sheet
         </div>
 
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <a
-            id="setup-open-sheet-link"
-            href="${escapeHtml(sheetWebUrl)}"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-teal tap-spring"
-            style="text-decoration:none;"
-          >Open &amp; Share Sheet in Drive &#8599;</a>
-          <button id="btn-copy-share-link" type="button" class="btn btn-primary tap-spring">
-            Copy App Link to Share
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button id="btn-sheet-sync" type="button" class="btn btn-teal btn-sm tap-spring">
+            Sync Now
+          </button>
+          <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring">
+            Sign out
           </button>
         </div>
-
-        <details class="guide-box">
-          <summary style="cursor:pointer;font-weight:700;color:var(--ink);">
-            Advanced sheet options
-          </summary>
-          <div class="stack-sm" style="margin-top:10px;">
-            <div>
-              <label class="field-label" for="setup-sheet-id">Google Sheet ID or URL</label>
-              <input
-                id="setup-sheet-id"
-                type="text"
-                class="text-input mono-input"
-                style="background:#FFFFFF;"
-                value="${escapeHtml(normalizedSheetId)}"
-                placeholder="Paste Google Sheet URL or bare Spreadsheet ID"
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button id="btn-sheet-sync" type="button" class="btn btn-teal btn-sm tap-spring">
-                Sync Now
-              </button>
-              <button id="btn-sheet-push" type="button" class="btn btn-soft btn-sm tap-spring">
-                Push Local Data
-              </button>
-              <button id="btn-google-signout" type="button" class="btn btn-soft btn-sm tap-spring">
-                Sign out
-              </button>
-            </div>
-          </div>
-        </details>
       </section>
     `;
   }
 
-  // State B — Joining via shared link or returning (hasSheet && !signedIn)
+  // Default sheet configured, user not signed in (hasSheet && !signedIn)
   if (hasSheet && !signedIn) {
     return `
       <section class="card stack-md" aria-label="Connect Google Sheet">
         <div class="tracker-top-row">
           <div>
             <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">
-              Your challenge sheet is linked! Sign in with Google to sync your reps across phones.
-            </p>
+            <p class="section-sub">Sign in with Google to sync your targets and reps.</p>
           </div>
           ${isTest ? `<span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>` : ''}
         </div>
-
-        ${inlineClientIdHtml}
 
         <div>
           <button
@@ -178,76 +75,32 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
             type="button"
             class="btn btn-teal tap-spring"
             ${provisioning ? 'disabled' : ''}
-          >${provisioning ? 'Signing in…' : 'Sign in with Google to Sync'}</button>
+          >${provisioning ? 'Signing in…' : 'Sign in with Google'}</button>
         </div>
 
-        <details class="guide-box">
-          <summary style="cursor:pointer;font-weight:700;color:var(--ink);">
-            Advanced sheet options
-          </summary>
-          <div class="stack-sm" style="margin-top:10px;">
-            <div>
-              <label class="field-label" for="setup-sheet-id">Google Sheet ID or URL</label>
-              <input
-                id="setup-sheet-id"
-                type="text"
-                class="text-input mono-input"
-                style="background:#FFFFFF;"
-                value="${escapeHtml(normalizedSheetId)}"
-                placeholder="Paste Google Sheet URL or bare Spreadsheet ID"
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              <button id="btn-sheet-sync" type="button" class="btn btn-soft btn-sm tap-spring">
-                Sync Now
-              </button>
-            </div>
-          </div>
-        </details>
+        <p class="section-sub" style="margin:0;">
+          Or track locally on this device below.
+        </p>
       </section>
     `;
   }
 
-  // State A — First-time host (!hasSheet && !isTest) or unlinked Test Sandbox (!hasSheet && isTest)
+  // Test sandbox without sheet ID configured
   if (isTest) {
     return `
       <section class="card stack-md" aria-label="Connect Google Sheet">
         <div class="tracker-top-row">
           <div>
             <h2 class="section-heading">Connect Google Sheet</h2>
-            <p class="section-sub">Link a Test Sandbox Sheet to practice syncing safely without touching your Final Sheet.</p>
+            <p class="section-sub">Tracking locally in Test Sandbox mode.</p>
           </div>
           <span class="admin-env-badge admin-env-test">Test Sandbox Sheet</span>
         </div>
-
-        <details class="guide-box">
-          <summary style="cursor:pointer;font-weight:700;color:var(--ink);">
-            Already have a Sheet? Link existing Sheet
-          </summary>
-          <div class="stack-sm" style="margin-top:10px;">
-            <input
-              id="setup-sheet-id"
-              type="text"
-              class="text-input mono-input"
-              style="background:#FFFFFF;"
-              value=""
-              placeholder="Paste Google Sheet URL or bare Spreadsheet ID"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <div>
-              <button id="btn-link-existing-sheet" type="button" class="btn btn-soft btn-sm tap-spring">
-                Link Sheet
-              </button>
-            </div>
-          </div>
-        </details>
       </section>
     `;
   }
 
+  // Fallback only if no default prod sheet is configured (!hasSheet && !isTest)
   return `
     <section class="card stack-md" aria-label="Connect Google Sheet">
       <div>
@@ -256,8 +109,6 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
           Sign in with Google to automatically create and connect your private 5-day spreadsheet.
         </p>
       </div>
-
-      ${inlineClientIdHtml}
 
       <div>
         <button
@@ -268,32 +119,8 @@ function renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signed
         >${provisioning ? 'Setting up your Sheet…' : 'Sign in with Google & Set Up Sheet'}</button>
       </div>
 
-      <details class="guide-box">
-        <summary style="cursor:pointer;font-weight:700;color:var(--ink);">
-          Already have a Sheet? Link existing Sheet
-        </summary>
-        <div class="stack-sm" style="margin-top:10px;">
-          <label class="field-label" for="setup-sheet-id" style="margin-bottom:0;">Google Sheet URL or ID</label>
-          <input
-            id="setup-sheet-id"
-            type="text"
-            class="text-input mono-input"
-            style="background:#FFFFFF;"
-            value=""
-            placeholder="Paste Google Sheet URL or bare Spreadsheet ID"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <div>
-            <button id="btn-link-existing-sheet" type="button" class="btn btn-soft btn-sm tap-spring">
-              Link Sheet
-            </button>
-          </div>
-        </div>
-      </details>
-
       <p class="section-sub" style="margin:0;">
-        Or skip Google sync for now and set targets below to track locally.
+        Or track locally on this device below.
       </p>
     </section>
   `;
@@ -309,13 +136,10 @@ export function renderSetupView(container, ctx) {
     onAddParticipant,
     onRemoveParticipant,
     onStartLogging,
-    onSaveClientId,
     onGuidedSignInAndSetup,
     onSignInToSync,
     onSignOut,
-    onSaveSheetId,
     onSyncNow,
-    onPushLocalData,
     onToast
   } = ctx;
 
@@ -323,13 +147,18 @@ export function renderSetupView(container, ctx) {
   const namesList = formatParticipantNamesList(state.participants);
   const canRemove = state.participants.length > 1;
   const signedIn = isSignedIn();
-  const mockMode = isMockSheetsMode();
 
   const participantCardsHtml = state.participants
     .map(p => {
       const pal = getParticipantPalette(p);
       const initial = (p.name.trim()[0] || '?').toUpperCase();
+      const activeCount = getActiveExercisesForParticipant(p).length;
       const configured = hasParticipantTargets(p);
+      const statusSubtitle = configured
+        ? (activeCount < EXERCISES.length
+          ? `Ready — tracking ${activeCount} of ${EXERCISES.length} moves across all 5 days.`
+          : 'Ready — same daily target applies to all 5 days.')
+        : "Enter your daily targets (leave blank or 0 for any move you're skipping).";
       const inputsHtml = EXERCISES.map(ex => {
         const val = p.targets?.[ex.key];
         const valueAttr = val === null || val === undefined ? '' : String(val);
@@ -341,7 +170,7 @@ export function renderSetupView(container, ctx) {
             <input
               id="target-${escapeHtml(p.id)}-${ex.key}"
               type="number"
-              min="1"
+              min="0"
               step="1"
               inputmode="numeric"
               class="text-input tabular"
@@ -393,9 +222,7 @@ export function renderSetupView(container, ctx) {
             ${inputsHtml}
           </div>
           <div class="section-sub" style="margin:0;color:${configured ? pal.dark : 'var(--muted)'};">
-            ${configured
-              ? 'Ready — same daily target applies to all 5 days.'
-              : 'Enter your own daily target for each move (same target applies to all 5 days).'}
+            ${escapeHtml(statusSubtitle)}
           </div>
         </article>
       `;
@@ -414,7 +241,7 @@ export function renderSetupView(container, ctx) {
         </section>
       ` : ''}
 
-      ${renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn, mockMode })}
+      ${renderConnectSheetCard({ envConfig, activeSheetId, provisioning, signedIn })}
 
       <section class="card stack-md">
         <div>
@@ -471,7 +298,7 @@ export function renderSetupView(container, ctx) {
               Start Logging &rarr;
             </button>
           ` : `
-            <span class="section-sub" style="margin:0;">Save at least one person's 3 daily targets to unlock Daily Log.</span>
+            <span class="section-sub" style="margin:0;">Save at least one daily target to unlock Daily Log.</span>
           `}
         </div>
       </section>
@@ -480,8 +307,6 @@ export function renderSetupView(container, ctx) {
 
   const validationBox = container.querySelector('#setup-validation-msg');
   const titleInput = container.querySelector('#setup-challenge-title');
-  const clientIdInput = container.querySelector('#setup-client-id');
-  const sheetIdInput = container.querySelector('#setup-sheet-id');
   const newNameInput = container.querySelector('#new-participant-name');
   const addBtn = container.querySelector('#btn-add-participant');
   const saveTargetsBtn = container.querySelector('#btn-save-targets');
@@ -514,7 +339,7 @@ export function renderSetupView(container, ctx) {
           `input[data-target-key="${ex.key}"][data-participant-id="${CSS.escape(p.id)}"]`
         );
         const raw = el ? el.value : (p.targets?.[ex.key] ?? '');
-        const parsed = parseStrictPositiveIntOrNull(raw);
+        const parsed = parseTargetInput(raw);
         if (!parsed.ok) {
           if (strict) {
             return {
@@ -540,81 +365,25 @@ export function renderSetupView(container, ctx) {
     return { ok: true, challengeTitle, startDate, participants };
   };
 
-  clientIdInput?.addEventListener('change', () => {
-    const val = (clientIdInput.value || '').trim();
-    if (val && typeof onSaveClientId === 'function') {
-      onSaveClientId(val, { silent: true, rerender: false });
-    }
-  });
-
   container.querySelector('#btn-guided-setup-sheet')?.addEventListener('click', () => {
-    const inlineClientId = clientIdInput ? (clientIdInput.value || '').trim() : '';
-    onGuidedSignInAndSetup(inlineClientId);
+    onGuidedSignInAndSetup('');
   });
 
   container.querySelector('#btn-google-signin-sync')?.addEventListener('click', () => {
-    const inlineClientId = clientIdInput ? (clientIdInput.value || '').trim() : '';
-    onSignInToSync(inlineClientId);
+    onSignInToSync('');
   });
 
   container.querySelector('#btn-google-signout')?.addEventListener('click', () => {
     onSignOut();
   });
 
-  container.querySelector('#btn-link-existing-sheet')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(sheetIdInput?.value || '');
-    if (!isValidSheetId(extracted)) {
-      onToast('Paste a valid Google Sheet URL or ID first.', 'error');
-      sheetIdInput?.focus();
-      return;
-    }
-    onSaveSheetId(extracted, { rerender: true });
-    onToast('Sheet linked! Sign in with Google to sync.', 'success');
-  });
-
-  sheetIdInput?.addEventListener('change', () => {
-    const extracted = extractSpreadsheetId(sheetIdInput.value || '');
-    if (extracted) {
-      sheetIdInput.value = extracted;
-      onSaveSheetId(extracted, { rerender: false });
-    }
-  });
-
   container.querySelector('#btn-sheet-sync')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(sheetIdInput?.value || activeSheetId || '');
+    const extracted = extractSpreadsheetId(activeSheetId || '');
     if (!isValidSheetId(extracted)) {
-      onToast('Paste a valid Google Sheet URL or ID first.', 'error');
-      sheetIdInput?.focus();
+      onToast('No Google Sheet is configured yet.', 'error');
       return;
     }
-    if (sheetIdInput) sheetIdInput.value = extracted;
     onSyncNow(extracted);
-  });
-
-  container.querySelector('#btn-sheet-push')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(sheetIdInput?.value || activeSheetId || '');
-    if (!isValidSheetId(extracted)) {
-      onToast('Paste a valid Google Sheet URL or ID first.', 'error');
-      sheetIdInput?.focus();
-      return;
-    }
-    if (sheetIdInput) sheetIdInput.value = extracted;
-    onPushLocalData(extracted);
-  });
-
-  container.querySelector('#btn-copy-share-link')?.addEventListener('click', async () => {
-    const extracted = extractSpreadsheetId(sheetIdInput?.value || activeSheetId || '');
-    if (!isValidSheetId(extracted)) {
-      onToast('Connect a Google Sheet first.', 'error');
-      return;
-    }
-    const shareUrl = buildPartnerShareUrl(extracted, envConfig.googleClientId);
-    try {
-      await copyTextWithFallback(shareUrl);
-      onToast('App share link copied!', 'success');
-    } catch {
-      onToast('Could not copy share link.', 'error');
-    }
   });
 
   saveTargetsBtn?.addEventListener('click', () => {

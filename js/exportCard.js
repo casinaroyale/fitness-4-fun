@@ -38,6 +38,80 @@ function drawRisoCard(ctx, x, y, w, h, r, fill, offset = 6, lineWidth = 3) {
   ctx.stroke();
 }
 
+function drawExerciseIconBadge(ctx, key, cx, cy, r) {
+  const palette = {
+    pushups: { bg: '#E63946', fg: '#FFFFFF' },
+    pullups: { bg: '#3A86FF', fg: '#FFFFFF' },
+    squats: { bg: '#FFB703', fg: '#16261E' }
+  }[key] || { bg: '#E63946', fg: '#FFFFFF' };
+
+  ctx.save();
+  // Risograph subtle offset circle shadow
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(cx + 2, cy + 2, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Badge circle fill + 2.5px ink stroke
+  ctx.fillStyle = palette.bg;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Vector glyph in [-12, 12] local coordinate space (76% of badge diameter)
+  const scale = (r * 0.76) / 12;
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = palette.fg;
+  ctx.fillStyle = palette.fg;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (key === 'pushups') {
+    ctx.beginPath();
+    ctx.arc(-7, -3.5, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -1);
+    ctx.lineTo(8, 4);
+    ctx.moveTo(-3, 0);
+    ctx.lineTo(-3, 5.5);
+    ctx.moveTo(8, 4);
+    ctx.lineTo(8, 5.5);
+    ctx.stroke();
+  } else if (key === 'pullups') {
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.moveTo(-9, -6);
+    ctx.lineTo(9, -6);
+    ctx.moveTo(-5, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(3, 0);
+    ctx.lineTo(5, -6);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -2.6, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (key === 'squats') {
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-6.5, 5);
+    ctx.lineTo(0, -1.5);
+    ctx.lineTo(6.5, 5);
+    ctx.moveTo(-5.5, -0.5);
+    ctx.lineTo(0, -6.5);
+    ctx.lineTo(5.5, -0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function exportRecapPng(state) {
   const recap = computeRecapMetrics(state);
   const W = 1080;
@@ -177,9 +251,10 @@ export function exportRecapPng(state) {
     const y = 604 + i * breakdownStep;
     drawRisoCard(ctx, 84, y, W - 168, 86, 18, '#FFFFFF', 6, 3);
 
+    drawExerciseIconBadge(ctx, ex.key, 134, y + 29, 15);
     ctx.fillStyle = INK;
     ctx.font = `800 25px ${FONT_SANS}`;
-    ctx.fillText(ex.label, 118, y + 37);
+    ctx.fillText(ex.label, 160, y + 37);
 
     const exTotal = recap.exerciseTotals[ex.key];
     ctx.font = `800 26px ${FONT_SANS}`;

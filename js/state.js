@@ -3,9 +3,9 @@ import { APP_CONFIG } from './config.js';
 export const MAX_DAILY_REPS = 9999;
 
 export const EXERCISES = [
-  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#3B76B8', soft: '#E7F0FA', dark: '#235287', icon: '💪' },
-  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#8B63B0', soft: '#F2ECF8', dark: '#5E3C7F', icon: '🙌' },
-  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#D98E14', soft: '#FCF1DB', dark: '#855505', icon: '🔥' }
+  { key: 'pushups', label: 'Pushups', shortLabel: 'Push', color: '#356FBF', soft: '#EBF2FC', dark: '#214C8A', icon: '💪' },
+  { key: 'pullups', label: 'Pullups', shortLabel: 'Pull', color: '#356FBF', soft: '#EBF2FC', dark: '#214C8A', icon: '🙌' },
+  { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#356FBF', soft: '#EBF2FC', dark: '#214C8A', icon: '🔥' }
 ];
 
 export function renderExerciseIcon(key, size = 24) {
@@ -28,12 +28,12 @@ export function renderExerciseIcon(key, size = 24) {
 }
 
 export const PARTICIPANT_PALETTE = [
-  { name: 'Terracotta', color: '#E85D3F', soft: '#FCE8E2', border: '#F2C6BA', dark: '#A8341C' },
-  { name: 'Ceramic Teal', color: '#1F8A70', soft: '#E2F3EE', border: '#B2DDD1', dark: '#146350' },
-  { name: 'Clay Rose', color: '#C95B7A', soft: '#FAEBF0', border: '#E8C0CC', dark: '#8F314D' },
-  { name: 'Olive Sage', color: '#6B8E4E', soft: '#EEF5E8', border: '#C6DAB5', dark: '#426029' },
-  { name: 'Burnt Sienna', color: '#B85D3B', soft: '#F8EBE5', border: '#E3C3B5', dark: '#853B1F' },
-  { name: 'Charcoal Slate', color: '#4F5D6B', soft: '#ECEFF2', border: '#C5CDD6', dark: '#313C47' }
+  { name: 'Deep Terracotta', color: '#C94A2B', soft: '#FCFBF9', border: '#E5DFD4', dark: '#A6351A' },
+  { name: 'Clay Terracotta', color: '#F0A892', soft: '#FCFBF9', border: '#E5DFD4', dark: '#A6351A' },
+  { name: 'Dark Clay', color: '#9E371E', soft: '#FCFBF9', border: '#E5DFD4', dark: '#7D2A16' },
+  { name: 'Medium Terracotta', color: '#E07356', soft: '#FCFBF9', border: '#E5DFD4', dark: '#A6351A' },
+  { name: 'Espresso Clay', color: '#7D2A16', soft: '#FCFBF9', border: '#E5DFD4', dark: '#632010' },
+  { name: 'Blush Clay', color: '#F5C4B5', soft: '#FCFBF9', border: '#E5DFD4', dark: '#A6351A' }
 ];
 
 export const STORAGE_KEYS = {

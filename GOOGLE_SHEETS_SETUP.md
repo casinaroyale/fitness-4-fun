@@ -1,6 +1,6 @@
 # Google Sheets Setup Guide (~2 Minutes, Guided Direct OAuth)
 
-**5-Day Together** connects directly to the **Google Sheets API v4** from your browser using **Google Identity Services (OAuth)** — zero backend servers, zero scripts to deploy, and free for personal use.
+**Fitness 4 Fun** (default challenge: **Welcome 2027 Fitness Challenge**) connects directly to the **Google Sheets API v4** from your browser using **Google Identity Services (OAuth)** — zero backend servers, zero scripts to deploy, and free for personal use.
 
 Once a one-time OAuth Client ID is added, first-time setup is a single tap right on the welcome screen: **`Sign in with Google & Set Up Sheet`**.
 
@@ -8,13 +8,13 @@ Once a one-time OAuth Client ID is added, first-time setup is a single tap right
 
 ## Step 1: One-Time Google Cloud Setup (~2 Minutes, Click-Only)
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a new project (for example, **`5-Day Together`**).
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a new project (for example, **`Fitness 4 Fun`**).
 2. **Enable the Google Sheets API:**
    - Go to **APIs & Services → Library**.
    - Search for **Google Sheets API**, select it, and click **Enable**.
 3. **Configure the OAuth Consent Screen:**
    - Go to **APIs & Services → OAuth consent screen** (or **Google Auth Platform → Overview / Audience**).
-   - Choose **External** and enter an app name such as **`5-Day Together`** plus your support/developer email.
+   - Choose **External** and enter an app name such as **`Fitness 4 Fun`** plus your support/developer email.
    - Under **Test users**, add **your own Google email** along with **Rudra's and Anu's Google emails** (and any extra participants you plan to invite).
    - Keep the app in **Testing** mode — no Google verification review is required for private use with Test Users!
 4. **Create an OAuth Client ID:**

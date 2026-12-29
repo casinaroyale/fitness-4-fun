@@ -14,10 +14,9 @@ A warm, sunlit, zero-build static web app for the **Welcome 2027 Fitness Challen
 
 ## Quick Start (Rudra & Anu)
 
-1. **First-time host (Rudra):** Open [https://casinaroyale.github.io/fitness-4-fun/](https://casinaroyale.github.io/fitness-4-fun/) → click **`Sign in with Google & Set Up Sheet`** (if your OAuth Client ID isn't baked into [`js/config.js`](./js/config.js) yet, paste it once right above the button — see [`GOOGLE_SHEETS_SETUP.md`](./GOOGLE_SHEETS_SETUP.md)).
-2. **Share with Anu:** Once connected, click **`Open & Share Sheet in Drive ↗`** to share the Sheet with Anu as **Editor**, then click **`Copy App Link to Share`** (`?sheet=...`) and send her the link.
-3. **Joining (Anu):** Open the shared `?sheet=...` link → tap **`Sign in with Google to Sync`** → enter your daily targets and tap **Start Logging →**!
-4. *(Prefer local-only mode? Skip Google sign-in, enter daily targets below, and track right in your browser.)*
+1. **Open the app:** Visit [https://casinaroyale.github.io/fitness-4-fun/](https://casinaroyale.github.io/fitness-4-fun/).
+2. **Sign in with Google:** Tap **`Sign in with Google`** to connect directly to our shared **Welcome 2027 Fitness Challenge** Google Sheet.
+3. **Set your own targets & go:** Enter your daily Pushups, Pullups, and Squats targets (leave `0` or blank for any move you're skipping) and tap **Save Targets** → **Start Logging →**!
 
 ---
 

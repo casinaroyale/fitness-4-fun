@@ -680,13 +680,49 @@ textarea {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
 }
 
 .exercise-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 15px;
   font-weight: 800;
   color: var(--ink);
+}
+
+.ex-icon-badge {
+  width: var(--ex-icon-size, 24px);
+  height: var(--ex-icon-size, 24px);
+  border-radius: 999px;
+  border: 1.8px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 1.5px 1.5px 0 var(--border);
+}
+
+.ex-icon-badge svg {
+  width: 76%;
+  height: 76%;
+  display: block;
+}
+
+.ex-icon-pushups {
+  background: #E63946;
+  color: #FFFFFF;
+}
+
+.ex-icon-pullups {
+  background: #3A86FF;
+  color: #FFFFFF;
+}
+
+.ex-icon-squats {
+  background: #FFB703;
+  color: #16261E;
 }
 
 .hit-stamp {

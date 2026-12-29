@@ -3,7 +3,6 @@ import {
   MAX_DAILY_REPS,
   escapeHtml,
   extractSpreadsheetId,
-  formatParticipantNamesList,
   getActiveExercisesForParticipant,
   getParticipantPalette,
   hasAnyConfiguredParticipant,
@@ -122,7 +121,6 @@ export function renderSetupView(container, ctx) {
   } = ctx;
 
   const anyConfigured = hasAnyConfiguredParticipant(state);
-  const namesList = formatParticipantNamesList(state.participants);
   const canRemove = state.participants.length > 1;
   const signedIn = isSignedIn();
   const hasSheet = isValidSheetId(extractSpreadsheetId(activeSheetId));
@@ -223,23 +221,13 @@ export function renderSetupView(container, ctx) {
     <div class="stack-lg">
       <h1 class="sr-only">Setup &amp; Daily Targets</h1>
 
-      ${!anyConfigured ? `
-        <section class="unbiased-banner" aria-label="Welcome">
-          <h2>Welcome, ${escapeHtml(namesList)}</h2>
-          <p>
-            Pick your own pace for the next 5 days. Nothing is pre-filled — enter the daily
-            targets that feel right for each of you (leave blank or 0 to skip a move).
-          </p>
-        </section>
-      ` : ''}
-
       ${!isConnected ? renderConnectSheetCard({ activeSheetId, provisioning }) : ''}
 
       <section class="card stack-md">
         <div>
           <h2 class="section-heading">Daily Targets</h2>
           <p class="section-sub">
-            Same daily target applies across Days 1&ndash;5. Leave blank or 0 to skip any move.
+            Pick your own pace for Days 1&ndash;5 &mdash; nothing is pre-filled, and you can leave any move blank or 0 to skip it.
           </p>
         </div>
 

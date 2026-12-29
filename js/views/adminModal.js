@@ -90,8 +90,10 @@ export function renderAdminModal(container, ctx) {
   const showResetDefault = Boolean(
     normalizedDefaultId && (envConfig.sheetOverride || activeId !== normalizedDefaultId)
   );
-  const provisionDisabledAttr = (signedIn && !provisioning && !adminBusy) ? '' : 'disabled';
-  const sheetToolsDisabled = !(signedIn && hasSheet) || adminBusy || roundTripRunning;
+  const adminLocked = Boolean(ctx.adminLocked || adminBusy || roundTripRunning || provisioning);
+  const lockedAttr = adminLocked ? 'disabled' : '';
+  const provisionDisabledAttr = (signedIn && !adminLocked) ? '' : 'disabled';
+  const sheetToolsDisabled = !(signedIn && hasSheet) || adminLocked;
   const sheetToolsDisabledAttr = sheetToolsDisabled ? 'disabled' : '';
 
   let badgeHtml = '';
@@ -132,7 +134,7 @@ export function renderAdminModal(container, ctx) {
             <h2 id="admin-modal-title" class="section-heading" style="font-size:19px;">Admin Console</h2>
             ${badgeHtml}
           </div>
-          <button id="admin-close-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+          <button id="admin-close-btn" type="button" class="btn btn-soft btn-sm tap-spring" ${lockedAttr}>
             &times; Close
           </button>
         </div>
@@ -166,11 +168,11 @@ export function renderAdminModal(container, ctx) {
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
             ${signedIn ? `
-              <button id="admin-signout-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+              <button id="admin-signout-btn" type="button" class="btn btn-soft btn-sm tap-spring" ${lockedAttr}>
                 Signed in &#10003; (Sign out)
               </button>
             ` : `
-              <button id="admin-signin-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${provisioning ? 'disabled' : ''}>
+              <button id="admin-signin-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${lockedAttr}>
                 ${provisioning ? 'Signing in…' : 'Sign in with Google'}
               </button>
             `}
@@ -189,7 +191,7 @@ export function renderAdminModal(container, ctx) {
                 href="${escapeHtml(sheetWebUrl || '#')}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="${hasSheet ? '' : 'hidden'}"
+                class="admin-open-link${hasSheet ? '' : ' hidden'}"
                 style="font-size:12px;font-weight:700;color:var(--complete-dark);text-decoration:none;"
               >Open Sheet &#8599;</a>
             </div>
@@ -205,7 +207,7 @@ export function renderAdminModal(container, ctx) {
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            <button id="admin-save-sheet-id-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${adminBusy ? 'disabled' : ''}>
+            <button id="admin-save-sheet-id-btn" type="button" class="btn btn-primary btn-sm tap-spring" ${lockedAttr}>
               Use This Sheet
             </button>
             <button
@@ -217,7 +219,7 @@ export function renderAdminModal(container, ctx) {
               ${provisioning ? 'Creating Sheet…' : '+ Create New Sheet'}
             </button>
             ${showResetDefault ? `
-              <button id="admin-reset-default-btn" type="button" class="btn btn-soft btn-sm tap-spring" ${adminBusy ? 'disabled' : ''}>
+              <button id="admin-reset-default-btn" type="button" class="btn btn-soft btn-sm tap-spring" ${lockedAttr}>
                 Reset to Default
               </button>
             ` : ''}
@@ -355,7 +357,24 @@ export function renderAdminModal(container, ctx) {
   const openSheetLink = container.querySelector('#admin-open-sheet-link');
 
   backdrop?.addEventListener('click', e => {
-    if (e.target === backdrop) onClose();
+    if (e.target === backdrop && !adminLocked) onClose();
+  });
+
+  backdrop?.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(
+      backdrop.querySelectorAll('.admin-dialog button:not(:disabled), .admin-dialog a[href]:not(.hidden), .admin-dialog input:not(:disabled)')
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   container.querySelector('#admin-close-btn')?.addEventListener('click', onClose);

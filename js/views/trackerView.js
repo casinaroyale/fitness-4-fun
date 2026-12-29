@@ -1,7 +1,7 @@
 import {
-  EXERCISES,
   escapeHtml,
   formatDayDate,
+  getActiveExercisesForParticipant,
   getExerciseProgress,
   getParticipantPalette,
   getPartnerDayGoalsHit,
@@ -101,7 +101,7 @@ function renderBannerHtml(ctx, activeDay) {
       <div class="celebration-banner banner-slide" role="status">
         <div>
           <div class="celebration-banner-title">★ Team Sync Day — Day ${activeDay} complete together!</div>
-          <div class="celebration-banner-sub">Everyone showed up and completed all three daily goals. Warm high-fives all around.</div>
+          <div class="celebration-banner-sub">Everyone showed up and completed all their daily goals. Warm high-fives all around.</div>
         </div>
         ${day5Done ? `<button type="button" class="btn btn-primary btn-sm tap-spring" data-action="go-recap">Celebrate in 5-Day Recap</button>` : ''}
       </div>
@@ -227,7 +227,9 @@ function renderExerciseCard(state, activeDay, participant, ex, glowKey) {
 function renderParticipantColumn(ctx, p, activeMobileId) {
   const { state, activeDay, glowKey } = ctx;
   const pal = getParticipantPalette(p);
-  const configured = hasParticipantTargets(p);
+  const activeExercises = getActiveExercisesForParticipant(p);
+  const totalGoals = activeExercises.length;
+  const configured = totalGoals > 0;
   const pct = configured ? getPartnerDayPct(state, activeDay, p.id) : 0;
   const goalsHit = configured ? getPartnerDayGoalsHit(state, activeDay, p.id) : 0;
   const isDone = configured && isPartnerDayDone(state, activeDay, p.id);
@@ -236,8 +238,8 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
 
   let statusText = 'Set daily targets to start logging';
   if (configured) {
-    if (isDone) statusText = 'All 3 daily goals complete!';
-    else if (goalsHit > 0) statusText = `${goalsHit} of 3 goals hit today`;
+    if (isDone) statusText = 'All daily goals complete!';
+    else if (goalsHit > 0) statusText = `${goalsHit} of ${totalGoals} goals hit today`;
     else if (pct > 0) statusText = 'In motion — keep your steady pace';
     else statusText = 'Ready whenever you are';
   }
@@ -257,7 +259,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
           </div>
         </div>
         <span class="goals-badge tabular" style="color:${isDone ? 'var(--complete-dark)' : pal.dark};border-color:${isDone ? '#B7DEC2' : pal.border};">
-          ${configured ? (isDone ? '3/3 ✓' : `${goalsHit}/3`) : 'Setup'}
+          ${configured ? (isDone ? `${totalGoals}/${totalGoals} ✓` : `${goalsHit}/${totalGoals}`) : 'Setup'}
         </span>
       </div>
 
@@ -266,7 +268,7 @@ function renderParticipantColumn(ctx, p, activeMobileId) {
           <div class="progress-fill bar-transition" style="width:${pct}%;background:${isDone ? '#3DA35D' : pal.color};"></div>
         </div>
         <div class="stack-sm">
-          ${EXERCISES.map(ex => renderExerciseCard(state, activeDay, p, ex, glowKey)).join('')}
+          ${activeExercises.map(ex => renderExerciseCard(state, activeDay, p, ex, glowKey)).join('')}
         </div>
       ` : `
         <div class="empty-target-box">
@@ -353,7 +355,8 @@ export function renderTrackerView(container, ctx) {
 
   const cheerStripHtml = participants.map(p => {
     const pal = getParticipantPalette(p);
-    const configured = hasParticipantTargets(p);
+    const totalGoals = getActiveExercisesForParticipant(p).length;
+    const configured = totalGoals > 0;
     const goalsHit = configured ? getPartnerDayGoalsHit(state, activeDay, p.id) : 0;
     const done = configured && isPartnerDayDone(state, activeDay, p.id);
     return `
@@ -366,7 +369,7 @@ export function renderTrackerView(container, ctx) {
       >
         <span style="width:8px;height:8px;border-radius:50%;background:${pal.color};flex-shrink:0;"></span>
         <span>${escapeHtml(p.name)}</span>
-        <span class="tabular" style="opacity:0.85;">${configured ? (done ? '3/3 ★' : `${goalsHit}/3`) : 'Setup'}</span>
+        <span class="tabular" style="opacity:0.85;">${configured ? (done ? `${totalGoals}/${totalGoals} ★` : `${goalsHit}/${totalGoals}`) : 'Setup'}</span>
       </button>
     `;
   }).join('');

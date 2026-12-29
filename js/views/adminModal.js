@@ -318,8 +318,8 @@ export function renderAdminModal(container, ctx) {
               style="color:var(--danger);"
               ${sheetToolsDisabledAttr}
             >
-              Clear All Logs
-              <span>Clears Days 1–5 logs &amp; start date back to 0</span>
+              Clear All Logs &amp; Targets
+              <span>Clears Days 1–5 logs, daily targets &amp; start date</span>
             </button>
           </div>
         </section>

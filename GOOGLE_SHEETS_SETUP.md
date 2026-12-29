@@ -78,7 +78,7 @@ From the green **`✓ Connected to your private Google Sheet`** card on Setup:
 
 Want to point your browser at a different Google Sheet, create a brand-new sheet, or run round-trip sync diagnostics?
 
-- Open the **Hidden Admin Console** by rapidly tapping **`♥`** in the top-left header **5 times within 2.5 seconds** (or pressing **`Ctrl+Shift+A`** / **`Cmd+Shift+A`**).
+- Open the **Hidden Admin Console** by rapidly tapping or clicking the **`Fitness 4 Fun · ...`** subtitle in the top-left header **5 times within 2.5 seconds** (or pressing **`Ctrl+Shift+A`** / **`Cmd+Shift+A`**).
 - From there you can paste any Google Sheet ID/URL and click **`Use This Sheet`**, click **`+ Create New Sheet`**, click **`Reset to Default`**, run the **Live Round-Trip Test**, seed sample days, preview celebrations, clear logs, and inspect live API sync logs. Sheet overrides apply only to your browser.
 
 ---

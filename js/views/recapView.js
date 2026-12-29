@@ -8,7 +8,8 @@ import {
   getExerciseProgress,
   getParticipantPalette,
   isDay5Complete,
-  isTeamSyncDay
+  isTeamSyncDay,
+  renderExerciseIcon
 } from '../state.js';
 
 const HERO_RING_R = 51;
@@ -145,8 +146,8 @@ function renderImpactCards(state, recap, shownExercises) {
           return `
             <article class="card stack-sm">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="display:inline-flex;align-items:center;gap:7px;font-weight:800;font-size:15px;color:${ex.dark};">
-                  <span style="width:32px;height:32px;border-radius:10px;background:${ex.soft};border:1.5px solid #16261E;display:inline-flex;align-items:center;justify-content:center;" aria-hidden="true">${ex.icon}</span>
+                <span style="display:inline-flex;align-items:center;gap:9px;font-weight:800;font-size:15px;color:${ex.dark};">
+                  ${renderExerciseIcon(ex.key, 32)}
                   ${escapeHtml(ex.label)}
                 </span>
                 ${exTarget > 0 ? `<span class="goals-badge tabular" style="background:${ex.soft};color:${ex.dark};border-color:#16261E;">${combinedExPct}%</span>` : ''}

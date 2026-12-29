@@ -106,7 +106,7 @@ export function renderAdminModal(container, ctx) {
   let resultHtml = '';
   if (roundTripRunning) {
     resultHtml = `
-      <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:2px solid var(--ink);">
+      <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:1px solid var(--gold);">
         Running live round-trip test against ${escapeHtml(activeSheetLabel)}…
       </div>
     `;
@@ -234,7 +234,7 @@ export function renderAdminModal(container, ctx) {
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div class="admin-section-title">Safe Diagnostics &amp; Previews</div>
             ${!signedIn ? `
-              <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1.5px solid var(--ink);">
+              <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--gold);">
                 Sign in with Google to run Sheet tools
               </span>
             ` : ''}
@@ -282,7 +282,6 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-fresh"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Fresh Day 1 (0 reps)
@@ -293,7 +292,6 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-neargoal"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Near-Goal Day 3
@@ -304,7 +302,6 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-full5"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:var(--ink);"
               ${sheetToolsDisabledAttr}
             >
               Seed Full 5-Day Completion
@@ -315,7 +312,7 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-clear"
               type="button"
               class="admin-action-card tap-spring"
-              style="border-color:var(--ink);color:var(--danger);"
+              style="color:var(--danger);"
               ${sheetToolsDisabledAttr}
             >
               Clear All Logs

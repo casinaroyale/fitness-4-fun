@@ -1,6 +1,6 @@
 # Fitness 4 Fun
 
-A crisp, tactile **Retro Risograph** zero-build static web app for the **Welcome 2027 Fitness Challenge** (5-day **Pushups, Pullups & Squats**) — designed for **Rudra & Anu** (and ready for any number of participants).
+A warm, pillowy **Tactile Ceramic** zero-build static web app for the **Welcome 2027 Fitness Challenge** (5-day **Pushups, Pullups & Squats**) — designed for **Rudra & Anu** (and ready for any number of participants).
 
 **Live App:** [https://casinaroyale.github.io/fitness-4-fun/](https://casinaroyale.github.io/fitness-4-fun/)
 

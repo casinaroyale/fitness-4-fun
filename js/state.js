@@ -8,6 +8,25 @@ export const EXERCISES = [
   { key: 'squats', label: 'Squats', shortLabel: 'Squat', color: '#E09F00', soft: '#FFF2CC', dark: '#7D5600', icon: '🔥' }
 ];
 
+export function renderExerciseIcon(key, size = 24) {
+  const safeKey = EXERCISES.some(ex => ex.key === key) ? key : 'pushups';
+  const px = Math.max(12, Math.floor(Number(size) || 24));
+  let inner = '';
+  if (safeKey === 'pushups') {
+    inner =
+      '<circle cx="-7" cy="-3.5" r="2.5" fill="currentColor" />' +
+      '<path d="M-4 -1 L8 4 M-3 0 L-3 5.5 M8 4 L8 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />';
+  } else if (safeKey === 'pullups') {
+    inner =
+      '<path d="M-9 -6 L9 -6 M-5 -6 L-3 0 L3 0 L5 -6 M0 0 L0 6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />' +
+      '<circle cx="0" cy="-2.6" r="2.2" fill="currentColor" />';
+  } else {
+    inner =
+      '<path d="M-6.5 5 L0 -1.5 L6.5 5 M-5.5 -0.5 L0 -6.5 L5.5 -0.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />';
+  }
+  return `<span class="ex-icon-badge ex-icon-${safeKey}" style="--ex-icon-size:${px}px" aria-hidden="true"><svg viewBox="-12 -12 24 24" focusable="false">${inner}</svg></span>`;
+}
+
 export const PARTICIPANT_PALETTE = [
   { name: 'Crimson Pop', color: '#E63946', soft: '#FDE8EA', border: '#16261E', dark: '#B01E2B' },
   { name: 'Electric Azure', color: '#3A86FF', soft: '#E6F0FF', border: '#16261E', dark: '#1456C2' },

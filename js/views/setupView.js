@@ -15,6 +15,7 @@ import {
 } from '../sheetsSync.js';
 
 const LIGHT_AVATAR_COLORS = new Set(['#F0A892', '#E07356', '#F5C4B5']);
+const CORE_PARTICIPANTS = new Set(['rudra', 'anu']);
 
 function parseTargetInput(raw, badInput = false) {
   if (badInput) {
@@ -138,6 +139,9 @@ export function renderSetupView(container, ctx) {
         ? 'var(--ink)'
         : '#FCFBF9';
       const initial = (p.name.trim()[0] || '?').toUpperCase();
+      const isCore = CORE_PARTICIPANTS.has(String(p.id || '').toLowerCase()) ||
+        CORE_PARTICIPANTS.has(String(p.name || '').trim().toLowerCase());
+      const showRemove = canRemove && !isCore;
       const activeCount = getActiveExercisesForParticipant(p).length;
       const configured = hasParticipantTargets(p);
       const statusSubtitle = configured
@@ -196,7 +200,7 @@ export function renderSetupView(container, ctx) {
                 />
               </div>
             </div>
-            ${canRemove ? `
+            ${showRemove ? `
               <button
                 type="button"
                 class="btn btn-danger-soft btn-sm tap-spring"

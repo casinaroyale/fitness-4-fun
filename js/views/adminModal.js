@@ -13,7 +13,7 @@ function renderSyncRows(syncLog) {
   if (!Array.isArray(syncLog) || syncLog.length === 0) {
     return `
       <tr>
-        <td colspan="5" style="text-align:center;color:var(--muted);padding:14px;">
+        <td colspan="4" style="text-align:center;color:var(--muted);padding:14px;">
           No sync activity yet in this session.
         </td>
       </tr>
@@ -27,7 +27,6 @@ function renderSyncRows(syncLog) {
       return `
         <tr>
           <td class="tabular">${escapeHtml(entry.time)}</td>
-          <td><strong>${escapeHtml(entry.env)}</strong></td>
           <td>${escapeHtml(entry.action)}</td>
           <td style="color:${color};font-weight:700;">${escapeHtml(entry.status)}</td>
           <td class="tabular">${escapeHtml(entry.latencyMs)}</td>
@@ -48,6 +47,7 @@ export function renderAdminModal(container, ctx) {
   const {
     isOpen,
     envConfig,
+    defaultSheetId,
     provisioning,
     roundTripResult,
     roundTripRunning,
@@ -56,19 +56,15 @@ export function renderAdminModal(container, ctx) {
     onSaveClientId,
     onSignIn,
     onSignOut,
-    onCreateBothSheets,
-    onCreateFinalSheet,
-    onCreateTestSheet,
-    onSwitchToTest,
-    onReturnToProd,
-    onUpdateProdSheetId,
-    onUpdateTestSheetId,
+    onUseSheetId,
+    onCreateSheet,
+    onResetDefaultSheet,
     onRunRoundTrip,
     onSeedFreshDay1,
     onSeedNearGoalDay3,
     onSeedFull5Day,
     onPreviewTier,
-    onWipeTestSheet
+    onClearLogs
   } = ctx;
 
   if (!isOpen) {
@@ -76,24 +72,34 @@ export function renderAdminModal(container, ctx) {
     return;
   }
 
-  const isTest = envConfig.env === 'test';
   const signedIn = isSignedIn();
   const mockMode = isMockSheetsMode();
-  const disabledAttr = isTest ? '' : 'disabled';
+  const activeId = extractSpreadsheetId(envConfig.sheetId || '');
+  const normalizedDefaultId = extractSpreadsheetId(defaultSheetId || '');
+  const hasSheet = isValidSheetId(activeId);
+  const sheetWebUrl = buildSpreadsheetWebUrl(activeId);
+  const isCustomSheet = Boolean(
+    envConfig.sheetOverride && activeId && normalizedDefaultId && activeId !== normalizedDefaultId
+  );
+  const showResetDefault = Boolean(
+    normalizedDefaultId && (envConfig.sheetOverride || activeId !== normalizedDefaultId)
+  );
   const provisionDisabledAttr = (signedIn && !provisioning) ? '' : 'disabled';
+  const sheetToolsDisabled = !(signedIn && hasSheet);
+  const sheetToolsDisabledAttr = sheetToolsDisabled ? 'disabled' : '';
 
-  const prodId = extractSpreadsheetId(envConfig.prodSheetId || '');
-  const testId = extractSpreadsheetId(envConfig.testSheetId || '');
-  const hasProdId = isValidSheetId(prodId);
-  const hasTestId = isValidSheetId(testId);
-  const prodWebUrl = buildSpreadsheetWebUrl(prodId);
-  const testWebUrl = buildSpreadsheetWebUrl(testId);
+  let badgeHtml = '';
+  if (isCustomSheet) {
+    badgeHtml = `<span class="admin-env-badge admin-env-custom">Custom Sheet</span>`;
+  } else if (hasSheet) {
+    badgeHtml = `<span class="admin-env-badge admin-env-default">Default Sheet</span>`;
+  }
 
   let resultHtml = '';
   if (roundTripRunning) {
     resultHtml = `
       <div class="admin-result-box" style="background:var(--gold-soft);color:var(--gold-dark);border:1px solid var(--gold);">
-        Running live round-trip test against Test Backing Sheet…
+        Running live round-trip test against the active Google Sheet…
       </div>
     `;
   } else if (roundTripResult) {
@@ -117,10 +123,8 @@ export function renderAdminModal(container, ctx) {
       <div class="admin-dialog">
         <div class="admin-head">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <h2 id="admin-modal-title" class="section-heading" style="font-size:19px;">Admin E2E Console</h2>
-            <span class="admin-env-badge ${isTest ? 'admin-env-test' : 'admin-env-prod'}">
-              ${isTest ? 'TEST SANDBOX' : 'FINAL SHEET'}
-            </span>
+            <h2 id="admin-modal-title" class="section-heading" style="font-size:19px;">Admin Console</h2>
+            ${badgeHtml}
           </div>
           <button id="admin-close-btn" type="button" class="btn btn-soft btn-sm tap-spring">
             &times; Close
@@ -129,9 +133,9 @@ export function renderAdminModal(container, ctx) {
 
         <section class="admin-section">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <div class="admin-section-title">1-Step Provisioning &amp; Google Auth</div>
+            <div class="admin-section-title">Google Sheet &amp; Auth</div>
             ${mockMode ? `
-              <span class="admin-env-badge admin-env-test" style="font-size:11px;">Local Mock Sheets API</span>
+              <span class="admin-env-badge admin-env-custom" style="font-size:11px;">Local Mock Sheets API</span>
             ` : ''}
           </div>
 
@@ -171,163 +175,92 @@ export function renderAdminModal(container, ctx) {
             ` : ''}
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;">
-            <button
-              id="admin-create-both-btn"
-              type="button"
-              class="btn btn-teal tap-spring"
-              ${provisionDisabledAttr}
-            >
-              ${provisioning ? 'Creating Sheets…' : 'Create Final & Test Sheets (1-Click)'}
-            </button>
-            <button
-              id="admin-create-final-btn"
-              type="button"
-              class="btn btn-soft btn-sm tap-spring"
-              ${provisionDisabledAttr}
-            >
-              + New Final Sheet
-            </button>
-            <button
-              id="admin-create-test-btn"
-              type="button"
-              class="btn btn-soft btn-sm tap-spring"
-              ${provisionDisabledAttr}
-            >
-              + New Test Sheet
-            </button>
-          </div>
-
-          ${(hasProdId || hasTestId) ? `
-            <div style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;font-weight:700;">
-              ${hasProdId ? `
-                <a href="${escapeHtml(prodWebUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--complete-dark);text-decoration:none;">
-                  Open Final Sheet &#8599;
-                </a>
-              ` : ''}
-              ${hasTestId ? `
-                <a href="${escapeHtml(testWebUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--pullups);text-decoration:none;">
-                  Open Test Sheet &#8599;
-                </a>
-              ` : ''}
-            </div>
-          ` : ''}
-        </section>
-
-        <section class="admin-section">
-          <div class="admin-section-title">Backing File Switcher</div>
           <div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
-              <label class="field-label" for="admin-prod-id-input" style="margin-bottom:0;">Final Sheet ID or URL</label>
+              <label class="field-label" for="admin-sheet-id-input" style="margin-bottom:0;">Active Google Sheet ID or URL</label>
               <a
-                id="admin-open-prod-link"
-                href="${escapeHtml(prodWebUrl || '#')}"
+                id="admin-open-sheet-link"
+                href="${escapeHtml(sheetWebUrl || '#')}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="${hasProdId ? '' : 'hidden'}"
+                class="${hasSheet ? '' : 'hidden'}"
                 style="font-size:12px;font-weight:700;color:var(--complete-dark);text-decoration:none;"
-              >Open Final Sheet &#8599;</a>
+              >Open Sheet &#8599;</a>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <input
-                id="admin-prod-id-input"
-                type="text"
-                class="text-input mono-input"
-                style="flex:1;min-width:220px;"
-                value="${escapeHtml(prodId || '')}"
-                placeholder="Paste Final Google Sheet URL or bare Spreadsheet ID"
-                autocomplete="off"
-                spellcheck="false"
-              />
-              <button id="admin-save-prod-id-btn" type="button" class="btn btn-soft btn-sm tap-spring">
-                Save Final Sheet ID
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
-              <label class="field-label" for="admin-test-id-input" style="margin-bottom:0;">Test Backing Sheet ID or URL</label>
-              <a
-                id="admin-open-test-link"
-                href="${escapeHtml(testWebUrl || '#')}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="${hasTestId ? '' : 'hidden'}"
-                style="font-size:12px;font-weight:700;color:var(--pullups);text-decoration:none;"
-              >Open Test Sheet &#8599;</a>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-              <input
-                id="admin-test-id-input"
-                type="text"
-                class="text-input mono-input"
-                style="flex:1;min-width:220px;"
-                value="${escapeHtml(testId || '')}"
-                placeholder="Paste Test Google Sheet URL or bare Spreadsheet ID"
-                autocomplete="off"
-                spellcheck="false"
-              />
-              <button id="admin-save-test-id-btn" type="button" class="btn btn-soft btn-sm tap-spring">
-                Save Test Sheet ID
-              </button>
-            </div>
+            <input
+              id="admin-sheet-id-input"
+              type="text"
+              class="text-input mono-input"
+              value="${escapeHtml(activeId || '')}"
+              placeholder="Paste Google Sheet URL or bare Spreadsheet ID"
+              autocomplete="off"
+              spellcheck="false"
+            />
           </div>
 
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-            ${isTest ? `
-              <button id="admin-return-prod-btn" type="button" class="btn btn-primary btn-sm tap-spring">
-                Return to Final Sheet
+            <button id="admin-save-sheet-id-btn" type="button" class="btn btn-primary btn-sm tap-spring">
+              Use This Sheet
+            </button>
+            <button
+              id="admin-create-sheet-btn"
+              type="button"
+              class="btn btn-teal btn-sm tap-spring"
+              ${provisionDisabledAttr}
+            >
+              ${provisioning ? 'Creating Sheet…' : '+ Create New Sheet'}
+            </button>
+            ${showResetDefault ? `
+              <button id="admin-reset-default-btn" type="button" class="btn btn-soft btn-sm tap-spring">
+                Reset to Default
               </button>
-            ` : `
-              <button id="admin-switch-test-btn" type="button" class="btn btn-teal btn-sm tap-spring">
-                Switch to Test Backing Sheet
-              </button>
-            `}
-            <span class="section-sub" style="margin:0;">
-              ${isTest
-                ? 'Active state &amp; Sheet writes are strictly isolated to the Test sandbox.'
-                : 'Final Sheet data is isolated from test writes.'}
-            </span>
+            ` : ''}
           </div>
+
+          <p class="section-sub" style="margin:0;">
+            Overrides apply to this browser only. Everyone else uses the default challenge Sheet.
+          </p>
         </section>
 
         <section class="admin-section">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <div class="admin-section-title">E2E Test Actions</div>
-            ${!isTest ? `
+            <div class="admin-section-title">Diagnostics &amp; Quick Tools</div>
+            ${!signedIn ? `
               <span style="font-size:12px;font-weight:700;color:var(--gold-dark);background:var(--gold-soft);padding:3px 10px;border-radius:999px;border:1px solid var(--gold);">
-                Switch to Test Backing Sheet to run write tests
+                Sign in with Google to run Sheet tools
               </span>
             ` : ''}
           </div>
+          <p class="section-sub" style="margin:0;">
+            Write tools update the currently active Google Sheet.
+          </p>
 
           <div class="admin-actions-grid">
             <button
               id="admin-act-roundtrip"
               type="button"
               class="admin-action-card primary-action tap-spring"
-              ${isTest && !roundTripRunning ? '' : 'disabled'}
+              ${sheetToolsDisabled || roundTripRunning ? 'disabled' : ''}
             >
               Run Live Round-Trip Test
-              <span>Write sentinel via Sheets v4, GET verify equality, restore snapshot</span>
+              <span>Write sentinel via Sheets v4, verify read-back, restore snapshot</span>
             </button>
 
             <button
               id="admin-act-fresh"
               type="button"
               class="admin-action-card tap-spring"
-              ${disabledAttr}
+              ${sheetToolsDisabledAttr}
             >
               Seed Fresh Day 1 (0 reps)
-              <span>Resets test logs to empty &amp; opens Day 1</span>
+              <span>Resets logs to empty &amp; opens Day 1</span>
             </button>
 
             <button
               id="admin-act-neargoal"
               type="button"
               class="admin-action-card tap-spring"
-              ${disabledAttr}
+              ${sheetToolsDisabledAttr}
             >
               Seed Near-Goal Day 3
               <span>One tap from Tier 1 / 2 / 3 celebrations</span>
@@ -337,32 +270,32 @@ export function renderAdminModal(container, ctx) {
               id="admin-act-full5"
               type="button"
               class="admin-action-card tap-spring"
-              ${disabledAttr}
+              ${sheetToolsDisabledAttr}
             >
               Seed Full 5-Day Completion
               <span>Populates all 5 days &amp; opens 5-Day Recap</span>
             </button>
 
-            <div class="admin-action-card" style="cursor:default;${isTest ? '' : 'opacity:0.45;'}">
+            <div class="admin-action-card" style="cursor:default;">
               Preview Celebration Tiers
               <span>Fire real confetti, Web Audio chime &amp; banner</span>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="1" ${disabledAttr}>Tier 1</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="2" ${disabledAttr}>Tier 2</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="3" ${disabledAttr}>Tier 3</button>
-                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="4" ${disabledAttr}>Tier 4</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="1">Tier 1</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="2">Tier 2</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="3">Tier 3</button>
+                <button type="button" class="btn btn-soft btn-sm tap-spring" data-preview-tier="4">Tier 4</button>
               </div>
             </div>
 
             <button
-              id="admin-act-wipe"
+              id="admin-act-clear"
               type="button"
               class="admin-action-card tap-spring"
               style="border-color:#F4C9C1;color:var(--danger);"
-              ${disabledAttr}
+              ${sheetToolsDisabledAttr}
             >
-              Wipe Test Sheet
-              <span>Clears test logs back to 0 reps across Days 1–5</span>
+              Clear All Logs
+              <span>Clears Days 1–5 logs &amp; start date back to 0 on active Sheet</span>
             </button>
           </div>
 
@@ -376,7 +309,6 @@ export function renderAdminModal(container, ctx) {
               <thead>
                 <tr>
                   <th>Time</th>
-                  <th>Env</th>
                   <th>Action</th>
                   <th>Status</th>
                   <th>Latency</th>
@@ -394,10 +326,8 @@ export function renderAdminModal(container, ctx) {
 
   const backdrop = container.querySelector('#admin-backdrop');
   const clientIdInput = container.querySelector('#admin-client-id-input');
-  const prodIdInput = container.querySelector('#admin-prod-id-input');
-  const openProdLink = container.querySelector('#admin-open-prod-link');
-  const testIdInput = container.querySelector('#admin-test-id-input');
-  const openTestLink = container.querySelector('#admin-open-test-link');
+  const sheetIdInput = container.querySelector('#admin-sheet-id-input');
+  const openSheetLink = container.querySelector('#admin-open-sheet-link');
 
   backdrop?.addEventListener('click', e => {
     if (e.target === backdrop) onClose();
@@ -429,70 +359,38 @@ export function renderAdminModal(container, ctx) {
     onSignOut();
   });
 
-  container.querySelector('#admin-create-both-btn')?.addEventListener('click', () => {
-    onCreateBothSheets();
-  });
-
-  container.querySelector('#admin-create-final-btn')?.addEventListener('click', () => {
-    onCreateFinalSheet();
-  });
-
-  container.querySelector('#admin-create-test-btn')?.addEventListener('click', () => {
-    onCreateTestSheet();
-  });
-
-  prodIdInput?.addEventListener('input', () => {
-    const extracted = extractSpreadsheetId(prodIdInput.value || '');
-    if (openProdLink) {
+  sheetIdInput?.addEventListener('input', () => {
+    const extracted = extractSpreadsheetId(sheetIdInput.value || '');
+    if (openSheetLink) {
       if (isValidSheetId(extracted)) {
-        openProdLink.href = buildSpreadsheetWebUrl(extracted);
-        openProdLink.classList.remove('hidden');
+        openSheetLink.href = buildSpreadsheetWebUrl(extracted);
+        openSheetLink.classList.remove('hidden');
       } else {
-        openProdLink.classList.add('hidden');
+        openSheetLink.classList.add('hidden');
       }
     }
   });
 
-  container.querySelector('#admin-save-prod-id-btn')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(prodIdInput?.value || '');
-    if (typeof onUpdateProdSheetId === 'function') {
-      onUpdateProdSheetId(extracted);
-    }
+  container.querySelector('#admin-save-sheet-id-btn')?.addEventListener('click', () => {
+    onUseSheetId(sheetIdInput?.value || '');
   });
 
-  testIdInput?.addEventListener('input', () => {
-    const extracted = extractSpreadsheetId(testIdInput.value || '');
-    if (openTestLink) {
-      if (isValidSheetId(extracted)) {
-        openTestLink.href = buildSpreadsheetWebUrl(extracted);
-        openTestLink.classList.remove('hidden');
-      } else {
-        openTestLink.classList.add('hidden');
-      }
-    }
+  container.querySelector('#admin-create-sheet-btn')?.addEventListener('click', () => {
+    onCreateSheet();
   });
 
-  container.querySelector('#admin-switch-test-btn')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(testIdInput?.value || '');
-    onSwitchToTest(extracted);
-  });
-
-  container.querySelector('#admin-return-prod-btn')?.addEventListener('click', onReturnToProd);
-
-  container.querySelector('#admin-save-test-id-btn')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(testIdInput?.value || '');
-    onUpdateTestSheetId(extracted);
+  container.querySelector('#admin-reset-default-btn')?.addEventListener('click', () => {
+    onResetDefaultSheet();
   });
 
   container.querySelector('#admin-act-roundtrip')?.addEventListener('click', () => {
-    const extracted = extractSpreadsheetId(testIdInput?.value || '');
-    onRunRoundTrip(extracted);
+    onRunRoundTrip();
   });
 
   container.querySelector('#admin-act-fresh')?.addEventListener('click', onSeedFreshDay1);
   container.querySelector('#admin-act-neargoal')?.addEventListener('click', onSeedNearGoalDay3);
   container.querySelector('#admin-act-full5')?.addEventListener('click', onSeedFull5Day);
-  container.querySelector('#admin-act-wipe')?.addEventListener('click', onWipeTestSheet);
+  container.querySelector('#admin-act-clear')?.addEventListener('click', onClearLogs);
 
   container.querySelectorAll('[data-preview-tier]').forEach(btn => {
     btn.addEventListener('click', () => {

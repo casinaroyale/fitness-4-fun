@@ -61,7 +61,7 @@ Inside the Admin Console:
   3. Seed Near-Goal Day 3 (one tap away from Tier 1 / 2 / 3 celebrations)
   4. Seed Full 5-Day Completion (preview full Recap infographics & PNG export)
   5. Preview Celebration Tiers (Tier 1–4 confetti, audio & banner)
-  6. Clear All Logs (clears Days 1–5 logs & auto-filled `startDate` back to `0`)
+  6. Clear All Logs & Targets (clears Days 1–5 logs, daily targets & auto-filled `startDate`)
 - **Sync Inspector:** Live log of the last 20 API requests (`Time`, `Action`, `Status`, `Latency`).
 
 ---
